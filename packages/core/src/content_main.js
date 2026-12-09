@@ -18,6 +18,63 @@ import { loadSettings } from "./settings.js";
 let on = false;
 let scope = "content";
 let runGen = 0; // every enable() owns a generation; disable() retires it
+/** @type {MutationObserver | null} */
+let observer = null;
+let watchTimer = 0;
+/** Translate paragraphs that appear later: SPA routes, infinite scroll,
+ * virtualized feeds (X, Reddit). Debounced; capped per pass; stops with the run. */
+function watchNew(gen) {
+  stopWatch();
+  if (typeof MutationObserver !== "function") return;
+  let root;
+  try {
+    root = resolveScopeRoot(scope);
+  } catch {
+    return;
+  }
+  const mo = new MutationObserver(() => {
+    if (!on || gen !== runGen) {
+      stopWatch();
+      return;
+    }
+    clearTimeout(watchTimer);
+    watchTimer = setTimeout(() => void translateNew(gen), 600);
+    if (watchTimer && typeof watchTimer.unref === "function") watchTimer.unref();
+  });
+  mo.observe(root, { childList: true, subtree: true });
+  observer = mo;
+}
+function stopWatch() {
+  observer?.disconnect();
+  observer = null;
+  clearTimeout(watchTimer);
+  watchTimer = 0;
+}
+/** @param {number} gen */
+async function translateNew(gen) {
+  if (!on || gen !== runGen) return;
+  let els;
+  try {
+    els = walkParagraphs(resolveScopeRoot(scope));
+  } catch {
+    return;
+  }
+  if (!els.length) return;
+  els = els.slice(0, 40); // a feed that keeps injecting must not lock the tab
+  for (let i = 0; i < els.length; i += 10) {
+    if (!on || gen !== runGen) return;
+    const batch = els.slice(i, i + 10);
+    const texts = batch.map((el) => (el.textContent || "").trim());
+    try {
+      const { texts: out } = await requestTranslate(texts, undefined, pageLang());
+      if (!on || gen !== runGen) return;
+      batch.forEach((el, k) => renderBilingual(el, out[k] ?? ""));
+    } catch {
+      return; // background loads stay quiet: no toast spam
+    }
+  }
+  if (els.length === 40) setTimeout(() => void translateNew(gen), 0);
+}
 /** @type {{ unmount: () => void, error: (msg: string) => void, refresh: () => void } | null} */
 let fab = null;
 async function enable() {
@@ -83,9 +140,11 @@ async function enable() {
     toast(t("failed") + (lastErr || "translate failed"), "err");
   } else {
     toast(t("doneN", done, engineLabel(lastEngine)), "ok");
+    watchNew(gen); // keep translating what the feed loads next
   }
 }
 function disable() {
+  stopWatch();
   runGen++; // invalidate in-flight batches even if the user re-enables instantly
   on = false;
   clearTranslations();

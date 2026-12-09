@@ -44,7 +44,9 @@ node scripts/zip.mjs firefox    # 出 release/xlt-firefox.xpi
 ## 下一步（按序）
 
 1. ~~engines 接真实接口~~ 已接：免费优先 → BYOK 降级，options 里可切“我的模型优先”
-2. walker 加 MutationObserver，覆盖滚动懒加载 / SPA 路由（内容区启发式已上）
+2. ~~walker 加 MutationObserver~~ 已上：整页翻译开着时增量翻译 SPA 路由/无限滚动新内容
+   （去抖 600ms、每轮上限 40 段）；同时覆盖 `<div>` 型正文（X/新 Reddit 无 `<p>`），
+   done 标记带源文签名，虚拟列表复用节点换文本后会重译
 3. ~~popup 加目标语言 + 开关~~ 已上；BYOK 配置与连通性实测在 options tab（popup 里输配置不可靠）
 4. 换正式图标（当前 `platforms/shared/icons/128.png` 为占位）
 

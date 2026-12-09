@@ -89,7 +89,11 @@ function makeEl(tag, text = "") {
 // P/LI/H* collection in document order needs querySelectorAll on root.
 function makeRoot() {
   const root = makeEl("ROOT");
-  const TAGS = ["P", "H1", "H2", "H3", "H4", "LI", "BLOCKQUOTE", "DT", "DD"];
+  const TAGS = [
+    "P", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "DT", "DD",
+    "DIV", "SECTION", "TD", "TH", "FIGCAPTION", "SUMMARY", "ADDRESS",
+    "MAIN", "ARTICLE", "ASIDE", "HEADER", "FOOTER", "NAV",
+  ];
   root.querySelectorAll = (sel) => {
     // walker passes tag lists; the renderer passes .xlt-block / [data-xlt-done]
     if (sel.startsWith(".") || sel.startsWith("[")) {
@@ -183,4 +187,27 @@ clearTranslations(root);
 ok(root.querySelectorAll("[data-xlt-done]").length === 0, "done markers removed");
 ok(root.children.filter((c) => c.className === "xlt-block").length === 0, "all blocks removed");
 ok(root.children.filter((c) => c.tagName === "LI").length === 2, "originals untouched");
+// 7. X/Reddit shape: post text is a <div> with inline children, no <p> at
+// all. The wrapper must not be collected (duplicate) — only the leaf div.
+const timeline = makeEl("DIV");
+const tweetLy = makeEl("DIV");
+const tweetText = makeEl("DIV", "RT this: a plain div-typed post body, long enough to translate");
+tweetLy.appendChild(tweetText);
+const tweetInner = makeEl("DIV");
+tweetInner.appendChild(makeEl("SPAN", "inline wrapper is fine"));
+tweetLy.appendChild(tweetInner);
+root.appendChild(timeline);
+timeline.appendChild(tweetLy);
+const divFound = walkParagraphs(root);
+ok(divFound.includes(tweetText), "walker collects a div-typed post body (X/Reddit shape)");
+ok(!divFound.includes(tweetLy), "walker does not also collect the wrapping div");
+ok(new Set(divFound).size === divFound.length, "no candidate appears twice");
+renderBilingual(tweetText, "译文");
+ok(!walkParagraphs(root).includes(tweetText), "translated div body is not re-walked");
+// 8. virtualized feeds recycle nodes: same element, new text — the done
+// marker must not skip it forever
+tweetText.textContent = "A recycled post with entirely different wording now";
+ok(walkParagraphs(root).includes(tweetText), "recycled node with new text is re-walked");
+renderBilingual(tweetText, "新译文");
+ok(!walkParagraphs(root).includes(tweetText), "re-rendered recycled node is skipped again");
 process.exit(failures ? 1 : 0);
