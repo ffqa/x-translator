@@ -120,7 +120,17 @@ function makeEl(tag = "div") {
 const body = makeEl("body");
 const self = {};
 // @ts-ignore
-globalThis.window = { top: self, self, innerWidth: 1280, innerHeight: 800 };
+const winListeners = {};
+globalThis.window = {
+  top: self,
+  self,
+  innerWidth: 1280,
+  innerHeight: 800,
+  addEventListener: (t, f) => (winListeners[t] ??= []).push(f),
+  removeEventListener: (t, f) => {
+    winListeners[t] = (winListeners[t] ?? []).filter((x) => x !== f);
+  },
+};
 // @ts-ignore
 globalThis.document = {
   createElement: (t) => makeEl(t),
@@ -318,7 +328,20 @@ deBtn().fire("click");
 ok(menu.querySelector(".m-head span").textContent === "Übersetzung", `panel retitled in German (${menu.querySelector(".m-head span").textContent})`);
 ok(menu.querySelectorAll(".seg button").some((b) => b.textContent === "Inhaltsbereich"), "scope seg relabelled in German");
 ok(btn.title !== "" && /Alt/.test(btn.title), "ball tooltip follows UI language");
-// unmount
+// classic (non-overlay) scrollbar: a right-docked ball must clear
+// documentElement.clientWidth, not window.innerWidth, or the page scrollbar
+// clips the disc (the reported bug). Reuse this mount: drag back to the
+// right edge first (earlier tests left it docked left), then shrink the
+// layout width via a classic scrollbar and fire the resize path.
+btn.fire("pointerdown", { clientX: 160, clientY: 120, button: 0 });
+btn.fire("pointermove", { clientX: 1000, clientY: 120 });
+btn.fire("pointerup", { clientX: 1000, clientY: 120 });
+await sleep(30);
+// @ts-ignore
+document.documentElement = { clientWidth: 1265 }; // 15px classic scrollbar
+for (const f of winListeners.resize ?? []) f();
+ok(btn.classList.contains("dock-r"), "ball still docks right with a classic scrollbar");
+ok(parseInt(btn.style.left, 10) <= 1265 - 36, `ball clears the classic scrollbar (left=${btn.style.left})`);
 api.unmount();
 ok(body.children.length === 0, "unmount removes host");
 process.exit(failures ? 1 : 0);

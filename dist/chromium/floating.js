@@ -124,8 +124,16 @@ export function mountFloating(opts) {
   // At the edge the ball stays a full circle (flattening it read as a rounded
   // rectangle, not a ball) — just flush against the border.
   // Rail + panel stack in the same column and flip above/below by room.
+  // Layout width minus a classic scrollbar (overlay scrollbars report 0):
+  // a right-docked ball at window.innerWidth sits UNDER the page scrollbar
+  // and gets clipped, so every horizontal placement uses this.
+  function viewW() {
+    const cw = document.documentElement?.clientWidth;
+    if (typeof cw !== "number" || cw <= 0) return window.innerWidth;
+    return Math.min(window.innerWidth, cw);
+  }
   function edgeOf(x, ballW) {
-    return x + ballW / 2 < window.innerWidth / 2 ? "left" : "right";
+    return x + ballW / 2 < viewW() / 2 ? "left" : "right";
   }
   function applyPos() {
     const small = !!pref.small;
@@ -137,11 +145,11 @@ export function mountFloating(opts) {
     dock = "right";
     if (pref.x != null) {
       // free drag position → snap to the nearer edge on release (see endDrag)
-      ballX = Math.max(0, Math.min(window.innerWidth - SZ, pref.x));
+      ballX = Math.max(0, Math.min(viewW() - SZ, pref.x));
       dock = edgeOf(ballX, SZ);
     } else {
       dock = "right";
-      ballX = window.innerWidth - SZ;
+      ballX = viewW() - SZ;
     }
     const ballY =
       pref.y != null
@@ -156,7 +164,7 @@ export function mountFloating(opts) {
     else if (!flipDown && ballY - RAIL_H - 8 < 4) flipDown = true;
     // Docked: the plate's flat side sits on the border (BALL.gap = 0); its
     // padding is what keeps the icon off the edge.
-    ballX = dock === "right" ? window.innerWidth - SZ - BALL.gap : BALL.gap;
+    ballX = dock === "right" ? viewW() - SZ - BALL.gap : BALL.gap;
     const discLeft = ballX + PAD;
     const discRight = ballX + SZ - PAD;
     btn.style.left = ballX + "px";
@@ -218,7 +226,7 @@ export function mountFloating(opts) {
   function placePanel(at) {
     const M = 4;
     const GAP = 8;
-    const vw = window.innerWidth;
+    const vw = viewW();
     const vh = window.innerHeight;
     const b = (() => {
       const el = at ?? rail.children[0];
@@ -256,7 +264,7 @@ export function mountFloating(opts) {
   function fitPanel() {
     try {
       if (!panel.offsetHeight) return;
-      const vw = window.innerWidth;
+      const vw = viewW();
       const vh = window.innerHeight;
       const r = panel.getBoundingClientRect();
       let dx = 0;
@@ -530,7 +538,7 @@ export function mountFloating(opts) {
     const SZ = pref.small ? BALL.small.size : BALL.normal.size;
     const ICON = pref.small ? 22 : 30;
     const RAIL_H = 3 * ICON + 2 * (pref.small ? 4 : 6);
-    btn.style.left = Math.max(0, Math.min(window.innerWidth - SZ, origLeft + e.clientX - downX)) + "px";
+    btn.style.left = Math.max(0, Math.min(viewW() - SZ, origLeft + e.clientX - downX)) + "px";
     btn.style.top = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight) + "px";
     btn.style.right = "";
     btn.style.transform = "";
@@ -542,11 +550,11 @@ export function mountFloating(opts) {
       const SZ = pref.small ? BALL.small.size : BALL.normal.size;
       const ICON = pref.small ? 22 : 30;
       const RAIL_H = 3 * ICON + 2 * (pref.small ? 4 : 6);
-      let x = Math.max(0, Math.min(window.innerWidth - SZ, origLeft + e.clientX - downX));
+      let x = Math.max(0, Math.min(viewW() - SZ, origLeft + e.clientX - downX));
       const y = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight);
       // snap: ball lives ONLY on the left/right edge, never mid-air
       // preview the docked gap while dragging, so release does not jump
-      x = edgeOf(x, SZ) === "left" ? BALL.gap : window.innerWidth - SZ - BALL.gap;
+      x = edgeOf(x, SZ) === "left" ? BALL.gap : viewW() - SZ - BALL.gap;
       void saveFab({ x: Math.round(x), y: Math.round(y) });
     }
   };
