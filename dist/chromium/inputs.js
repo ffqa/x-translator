@@ -44,35 +44,26 @@ function dismiss() {
   shell?.unmount();
   shell = null;
   field = null;
-  candidate = null;
 }
-/** Structural eligibility: a writable long-form area (textarea or block editor)
- * that does not own a native dropdown. Height is checked separately: fields
- * start short and grow while you type, so a short field is a *candidate* that
- * earns the chip once it grows past the gate. @param {Element} el */
-function isWritable(el) {
+/** Every writable text field earns the 译 chip on focus — single-line
+ * <input> included; the chip is focus-scoped and lives outside the field's
+ * box, so it never touches the editor's own events. Fields whose autocomplete
+ * the browser owns (autocomplete != off) and password boxes stay excluded:
+ * anchoring a button there fought the browser's own dropdown and stole focus.
+ * @param {Element} el */
+function isTextField(el) {
   if (!(el instanceof HTMLElement)) return false;
   if (el.isContentEditable && el.getAttribute("contenteditable") === "false") return false;
   const anyEl = /** @type {any} */ (el);
   if (anyEl.disabled || el.getAttribute("readonly") != null) return false;
   const ac = el.getAttribute("autocomplete");
   if (ac && ac !== "off") return false; // the browser owns this field's dropdown
-  if (!(el instanceof HTMLTextAreaElement) && !el.isContentEditable) return false;
-  return true;
+  if (el instanceof HTMLInputElement) {
+    const type = String(el.getAttribute?.("type") ?? "").toLowerCase();
+    return /^(text|search|url|tel|email)?$/.test(type);
+  }
+  return el instanceof HTMLTextAreaElement || el.isContentEditable;
 }
-/** Only real long-form writing areas get the 译 chip. Everything that owns a
- * native dropdown (single-line inputs, autocomplete fields, role=textbox
- * widgets) is excluded: anchoring a button there fought the browser's own
- * autocomplete and stole focus. Height thresholds keep one-line composers and
- * search boxes out too. @param {Element} el */
-function isTextField(el) {
-  if (!isWritable(el)) return false;
-  const r = el.getBoundingClientRect();
-  if (el instanceof HTMLTextAreaElement) return r.height >= 54;
-  if (el.isContentEditable) return r.height >= 44;
-  return false;
-}
-let candidate = null; // focused writable field, still too short for the chip
 /** @param {Element} el */
 function getText(el) {
   if (el instanceof HTMLTextAreaElement) return el.value;
@@ -300,18 +291,7 @@ export function watchInputs() {
   );
   document.addEventListener("focusin", (e) => {
     const t = /** @type {Element | null} */ (e.target);
-    if (!t || !(t instanceof HTMLElement)) {
-      candidate = null;
-      return;
-    }
-    if (isTextField(t)) {
-      candidate = null;
-      if (t !== field) anchor(t);
-    } else {
-      // writable but too short (auto-grow composer): remember it; the input
-      // handler below anchors it once typing pushes it past the gate
-      candidate = isWritable(t) ? t : null;
-    }
+    if (t instanceof HTMLElement && isTextField(t) && t !== field) anchor(t);
   });
   // Blur alone must not kill the widget: clicking 译 blurs the field instantly,
   // and the card lands outside the pointer, so a :hover test always dismisses
@@ -326,16 +306,10 @@ export function watchInputs() {
     }, 150);
     if (dismissTimer && typeof dismissTimer.unref === "function") dismissTimer.unref();
   });
-  // Auto-growing composers (textarea that expands while you type) move the
-  // field's edges; the chip and card follow it instead of drifting inside.
+  // The chip and card follow their field while it grows or scrolls.
   document.addEventListener(
     "input",
     (e) => {
-      const t = /** @type {Element | null} */ (e.target);
-      if (!shell && t && t === candidate && isTextField(t)) {
-        anchor(t); // grew tall enough while typing
-        return;
-      }
       if (!shell || !field || e.target !== field) return;
       const go = shell.root.querySelector(".go");
       if (go) placeChip(go, field);

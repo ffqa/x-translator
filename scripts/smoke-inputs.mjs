@@ -249,17 +249,39 @@ ok(host.querySelector(".card") !== null, "card still attached after scroll");
 const closeBtn = card.querySelector(".x");
 closeBtn.fire("click");
 ok(body.children.length === 0, "explicit × dismisses");
-// single-line <input> is deliberately skipped (noise, not long-form need)
+// Every writable text field gets the chip on focus — single-line <input>
+// included, since coverage gaps ("no 译 on this one") were the complaint.
+const dismissNow = async () => {
+  fireDoc("focusout", { target: {} });
+  await sleep(200);
+};
 fireDoc("focusin", { target: fakeInput("short query") });
 await sleep(10);
-ok(body.children.length === 0, "no widget on single-line input");
-// Fields that own a native dropdown or are read-only must never be touched:
-// anchoring a button there broke browser autocomplete.
+ok(body.children.length === 1, "chip mounts on single-line input");
+ok(!!body.children[0].querySelector(".go"), "single-line input gets the chip");
+await dismissNow();
+const shortArea = fakeField("tiny", 40);
+fireDoc("focusin", { target: shortArea });
+await sleep(10);
+ok(body.children.length === 1, "chip mounts on a short textarea too");
+await dismissNow();
+const inlineEditable = fakeEditable(32);
+fireDoc("focusin", { target: inlineEditable });
+await sleep(10);
+ok(body.children.length === 1, "chip mounts on an inline contenteditable");
+await dismissNow();
+// Fields that own a native dropdown, password boxes and read-only fields must
+// never be touched: anchoring a button there broke browser autocomplete.
+const fakeInputWith = (v, attrs) => {
+  const el = fakeInput(v);
+  el.attrs = { ...attrs };
+  return el;
+};
 const excluded = [
   ["autocomplete field", fakeFieldWith("x", { autocomplete: "email" })],
   ["readonly textarea", fakeFieldWith("x", { readonly: "" })],
-  ["short textarea (one-line composer)", fakeField("x", 40)],
-  ["contenteditable inline (search box)", fakeEditable(32)],
+  ["password input", fakeInputWith("hunter2", { type: "password" })],
+  ["number input", fakeInputWith("42", { type: "number" })],
 ];
 for (const [name, el] of excluded) {
   fireDoc("focusin", { target: el });
@@ -296,17 +318,17 @@ fireDoc("input", { target: grow });
 await sleep(5);
 const after = parseFloat(body.children[0].querySelector(".go").style.top);
 ok(before !== after && after >= 500, `chip follows a growing composer (${before} → ${after})`);
-// 1. A short composer earns the chip once typing grows it past the gate.
+// 1. A short composer gets the chip right away; growth just moves it.
 fireDoc("focusout", { target: wide });
 await sleep(200);
 const mini = fakeField("hi", 30);
 fireDoc("focusin", { target: mini });
 await sleep(5);
-ok(body.children.length === 0, "no chip while the composer is still short");
+ok(body.children.length === 1, "chip appears on a short composer immediately");
 mini.rect = { left: 40, top: 300, right: 600, bottom: 300 + 70, width: 560, height: 70 };
 fireDoc("input", { target: mini });
 await sleep(10);
-ok(body.children.length === 1, "chip appears once the composer grows tall enough");
+ok(body.children.length === 1, "chip survives the composer growing");
 // 2. Replace goes through the native editing pipeline (frameworks observe real
 // input events), not just the value setter.
 fireDoc("focusout", { target: mini });

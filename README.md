@@ -83,10 +83,13 @@ options 连通性实测逐个打免费两通道（Google 单条MyMemory 用 en �
 - 划词：选中 ≥2 字 → 选中**下方**出面板（不盖原文），顶部语言页签**全量 7 种**
   （与设置页/输入框/悬浮球菜单共用同一份 `LANGS`，默认中文，点 JP 即切日文），
   同文本同语言只请求一次
-- 输入框：只盯**多行场景** —— `<textarea>` 与富文本编辑器（Quill/ProseMirror/
-  TinyMCE-inline/Gmail 这类页内 `contenteditable`，TinyMCE-classic 的 iframe 靠
-  `all_frames` 同样覆盖，外加 `role=textbox`），单行 `<input>` 不打扰；
-  聚焦 → `译` 钮 → 结果卡自带**目标语言下拉**（单次选择不污染全局默认），
+- 输入框：聚焦**任何可写文本字段** → 字段框外侧出 `译` 钮（chip 在字段外、
+  shadow host 内，不监听字段本身的事件）：多行 `<textarea>`、富文本编辑器
+  （Quill/ProseMirror/TinyMCE-inline/Gmail 这类页内 `contenteditable`，
+  TinyMCE-classic 的 iframe 靠 `all_frames` 同样覆盖），单行
+  text/search/url/tel/email `<input>` 也覆盖；带 autocomplete（浏览器管下拉）、
+  密码、数字、只读字段仍排除——实测在那些字段旁放按钮会跟浏览器自动补全打架；
+  结果卡自带**目标语言下拉**（单次选择不污染全局默认），
   按钮分 [替换] [追加（保留原文）] [复制] [关闭] —— 默认不再清原文
 - 整页：小悬浮球（可拖拽，松手即吸附左/右边缘，贴边侧变直边+白圈融进边框；
   hover 只出三个小圆钮：◎翻译设置 / ☰悬浮球设置 / ×，与球同列贴边，
