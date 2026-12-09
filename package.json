@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:chromium": "node scripts/build.mjs chromium",
+    "build:firefox": "node scripts/build.mjs firefox",
+    "build:safari": "node scripts/build.mjs safari",
+    "zip:firefox": "node scripts/zip.mjs firefox",
+    "zip:safari": "node scripts/zip.mjs safari",
+    "test": "node scripts/smoke-fab.mjs && node scripts/smoke-engines.mjs && node scripts/smoke-toast.mjs && node scripts/smoke-cache.mjs && node scripts/smoke-selection.mjs && node scripts/smoke-inputs.mjs && node scripts/smoke-render.mjs && node scripts/smoke-dict.mjs && node scripts/smoke-i18n.mjs && node scripts/smoke-pages.mjs && node scripts/smoke-options.mjs && node scripts/smoke-overlay.mjs && node scripts/smoke-icons.mjs && node scripts/smoke-ball.mjs",
+    "icons": "node scripts/icons.mjs",
+    "fab-preview": "node scripts/fab-preview.mjs"
+  }
+}

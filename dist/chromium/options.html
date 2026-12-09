@@ -1,0 +1,195 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>XLT Translator</title>
+<link rel="icon" href="./icons/32.png" />
+<style>
+  :root { --accent: #0ea5e9; --ink: #1c1c1e; --sub: #6b7280; --line: #ececf1; --bg: #f6f6f8; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+  .layout { display: flex; max-width: 960px; margin: 0 auto; min-height: 100vh; }
+  .side { width: 208px; flex: none; border-right: 1px solid var(--line); background: #fff; padding: 22px 12px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 0 8px 14px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .brand h2 { font-size: 16px; margin: 0; }
+  .tab-btn { display: flex; align-items: center; gap: 9px; width: 100%; border: none; background: transparent; border-radius: 9px; padding: 9px 10px; font-size: 13.5px; color: var(--ink); cursor: pointer; text-align: left; }
+  .tab-btn:hover { background: #f4f4f6; }
+  .tab-btn.on { background: #111; color: #fff; }
+  .tab-btn .t-ic { width: 20px; text-align: center; }
+  .side .ver { margin-top: auto; font-size: 11.5px; color: var(--sub); padding: 8px; }
+  .lang-pick { display: flex; align-items: center; gap: 9px; padding: 4px 10px 12px; }
+  .lang-pick .t-ic { width: 20px; text-align: center; }
+  .lang-pick select { flex: 1; min-width: 0; }
+  .main { flex: 1; min-width: 0; padding: 22px 26px 60px; }
+  .main h1 { font-size: 17px; margin: 2px 0 4px; }
+  #status { min-height: 22px; font-size: 12.5px; color: var(--sub); margin-bottom: 6px; }
+  #status.ok { color: #15803d; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 16px; margin: 12px 0; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .card > h3 { font-size: 13px; color: var(--sub); font-weight: 600; margin: 0 0 8px; letter-spacing: .02em; }
+  .rowline { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px dashed var(--line); }
+  .rowline:first-of-type { border-top: none; }
+  .rowline > span:first-child { flex: none; width: 118px; color: #374151; line-height: 1.35; }
+  .rowline .grow { flex: 1; }
+  select, input[type=text], input[type=number] { padding: 6px 9px; border: 1px solid #d9d9e0; border-radius: 8px; font-size: 13.5px; background: #fff; color: var(--ink); }
+  select:focus, input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); border-color: var(--accent); }
+  input[type=text].mono { width: 100%; font-family: ui-monospace, monospace; font-size: 12.5px; }
+  .seg { display: inline-flex; background: #f1f1f4; border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg label { margin: 0; }
+  .seg input { display: none; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .checks label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #374151; cursor: pointer; white-space: nowrap; }
+  .checks input { accent-color: var(--accent); }
+  .seg span { display: inline-block; padding: 5px 14px; border-radius: 7px; font-size: 13px; color: #666; cursor: pointer; }
+  .seg input:checked + span { background: #111; color: #fff; }
+  .hint { font-size: 12px; color: var(--sub); margin: 6px 0 0; }
+  .btn { background: var(--accent); color: #fff; border: none; border-radius: 9px; padding: 8px 22px; font-size: 14px; cursor: pointer; }
+  .btn:hover { filter: brightness(.95); }
+  .chan { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; margin: 6px 0; cursor: pointer; font-size: 13.5px; color: var(--ink); }
+  .chan:hover:not(:disabled) { border-color: #c9c9d2; background: #fafafc; }
+  .chan:disabled { opacity: .45; cursor: not-allowed; }
+  .cdot { width: 9px; height: 9px; border-radius: 50%; background: #d4d4d8; flex: none; }
+  .chan.running .cdot { background: #eab308; animation: pulse 1s infinite; }
+  .chan.ok .cdot { background: #15803d; }
+  .chan.fail .cdot { background: #dc2626; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .cstat { margin-left: auto; color: var(--sub); font-size: 12.5px; }
+  .cstat.ok { color: #15803d; }
+  .cstat.fail { color: #b91c1c; }
+  .prog { flex: 1; height: 8px; background: #eeeef2; border-radius: 5px; overflow: hidden; min-width: 80px; }
+  .prog-fill { height: 100%; width: 0; background: var(--accent); border-radius: 5px; transition: width .25s; }
+  .probe-out { background: #141417; color: #d7d7de; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; word-break: break-all; font-size: 12.5px; font-family: ui-monospace, monospace; margin-top: 10px; max-height: 260px; overflow: auto; }
+  .probe-out:empty { display: none; }
+  .kv { font-size: 13px; color: #374151; }
+  .card.note { background: #f0f9ff; border-color: #bae6fd; }
+  .card.note h3 { color: #0369a1; }
+  .card.note p { margin: 6px 0; font-size: 13px; color: #44403c; }
+  .card.note code { background: #e0f2fe; border-radius: 5px; padding: 1px 5px; font-size: 12px; }
+  .card.note a { color: #0369a1; }
+  @media (max-width: 720px) {
+    .layout { flex-direction: column; }
+    .side { width: auto; height: auto; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: none; border-bottom: 1px solid var(--line); }
+    .side nav { display: flex; flex-wrap: wrap; gap: 2px; }
+    .side .ver { display: none; }
+    .main { padding: 14px 14px 60px; }
+  }
+</style>
+<div class="layout">
+  <aside class="side">
+    <div class="brand"><span class="dot"></span><h2>XLT Translator</h2></div>
+    <label class="lang-pick" data-i18n-title="uiLang"><span class="t-ic">🌐</span><select id="uiLangSide"></select></label>
+    <nav>
+      <button class="tab-btn on" data-tab="lang"><span class="t-ic">🌐</span><span data-i18n="tabLang"></span></button>
+      <button class="tab-btn" data-tab="engine"><span class="t-ic">⚡</span><span data-i18n="tabEngine"></span></button>
+      <button class="tab-btn" data-tab="byok"><span class="t-ic">🔑</span><span data-i18n="tabByok"></span></button>
+      <button class="tab-btn" data-tab="byok2"><span class="t-ic">🔑</span><span data-i18n="tabByok2"></span></button>
+      <button class="tab-btn" data-tab="probe"><span class="t-ic">🧪</span><span data-i18n="tabProbe"></span></button>
+      <button class="tab-btn" data-tab="status"><span class="t-ic">📊</span><span data-i18n="tabStatus"></span></button>
+    </nav>
+    <div class="ver" id="ver"></div>
+  </aside>
+  <main class="main">
+    <div id="status"></div>
+
+    <section class="pane on" id="pane-lang">
+      <h1 data-i18n="hLang"></h1>
+      <div class="card">
+        <div class="rowline"><span data-i18n="uiLang"></span>
+          <select id="uiLang" class="grow"></select>
+        </div>
+        <div class="rowline"><span data-i18n="pageTarget"></span>
+          <select id="target" class="grow"></select>
+        </div>
+        <div class="rowline"><span data-i18n="inputTargets"></span>
+          <div id="inputTargets" class="checks"></div>
+        </div>
+        <div class="rowline"><span data-i18n="scope"></span>
+          <div class="seg">
+            <label><input type="radio" name="scope" value="content" /><span data-i18n="scopeContent"></span></label>
+            <label><input type="radio" name="scope" value="full" /><span data-i18n="scopeFull"></span></label>
+          </div>
+        </div>
+        <p class="hint"><span data-i18n="hintTarget"></span> <span data-i18n="hintInputTargets"></span> <span data-i18n="uiLangHint"></span></p>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-engine">
+      <h1 data-i18n="hEngine"></h1>
+      <div class="card">
+        <div class="rowline"><span data-i18n="priority"></span>
+          <div class="seg">
+            <label><input type="radio" name="priority" value="free" /><span data-i18n="prioFree"></span></label>
+            <label><input type="radio" name="priority" value="byok" /><span data-i18n="prioByok"></span></label>
+          </div>
+        </div>
+        <div class="rowline"><span data-i18n="timeout"></span>
+          <span><input type="number" id="timeoutMs" min="2000" max="60000" step="1000" style="width:90px" /> ms</span>
+        </div>
+        <p class="hint" data-i18n="hintEngine"></p>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-byok">
+      <h1 data-i18n="hByok1"></h1>
+      <div class="card">
+        <h3 data-i18n="openaiCompat"></h3>
+        <div class="rowline"><span>Base URL</span><input type="text" id="baseUrl" class="grow mono" /></div>
+        <div class="rowline"><span>Model</span><input type="text" id="model" class="grow mono" /></div>
+        <div class="rowline"><span>Key</span><input type="text" id="apiKey" class="grow mono" /></div>
+      </div>
+      <div class="card note">
+        <h3 data-i18n="noteTitle"></h3>
+        <p><span data-i18n="noteP1a"></span><code>storage.local</code><span data-i18n="noteP1b"></span>
+          <a href="https://usemagpie.ai/" target="_blank" rel="noreferrer">Magpie</a><span data-i18n="noteP1c"></span></p>
+        <p data-i18n="noteP2"></p>
+        <p class="hint" data-i18n="noteP3"></p>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-byok2">
+      <h1 data-i18n="hByok2"></h1>
+      <div class="card">
+        <div class="rowline"><span data-i18n="enableSecondary"></span>
+          <label style="margin:0"><input type="checkbox" id="secondaryEnabled" /> <span data-i18n="autoSwitch"></span></label>
+        </div>
+        <div class="rowline"><span>Base URL</span><input type="text" id="baseUrl2" class="grow mono" /></div>
+        <div class="rowline"><span>Model</span><input type="text" id="model2" class="grow mono" /></div>
+        <div class="rowline"><span>Key</span><input type="text" id="apiKey2" class="grow mono" /></div>
+      </div>
+      <div class="card note">
+        <h3 data-i18n="noteAgnesTitle"></h3>
+        <p><span data-i18n="noteAgnesP1a"></span><a id="agnesLink" href="https://www.agnes-ai.com/en/docs/pricing" target="_blank" rel="noreferrer">Agnes</a><span data-i18n="noteAgnesP1b"></span></p>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-probe">
+      <h1 data-i18n="hProbe"></h1>
+      <div class="card">
+        <div class="rowline"><span data-i18n="probeText"></span><input type="text" id="probe" value="Hello world, this is a test." class="grow" /></div>
+        <div class="rowline"><span></span><button id="runAll" class="btn" data-i18n="runAll"></button><div class="prog"><div class="prog-fill" id="progFill"></div></div></div>
+        <div id="chanList">
+          <button class="chan" data-ch="google"><span class="cdot"></span><span class="cname" data-i18n="chanGoogle"></span><span class="cstat" data-i18n="notTested"></span></button>
+          <button class="chan" data-ch="mymemory"><span class="cdot"></span><span class="cname" data-i18n="chanMyMemory"></span><span class="cstat" data-i18n="notTested"></span></button>
+          <button class="chan" data-ch="byok"><span class="cdot"></span><span class="cname" data-i18n="chanByok1"></span><span class="cstat" data-i18n="notTested"></span></button>
+          <button class="chan" data-ch="byok2"><span class="cdot"></span><span class="cname" data-i18n="chanByok2"></span><span class="cstat" data-i18n="notTested"></span></button>
+        </div>
+        <pre id="out" class="probe-out"></pre>
+        <p class="hint" data-i18n="hintProbe"></p>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-status">
+      <h1 data-i18n="hStatus"></h1>
+      <div class="card">
+        <h3 data-i18n="lastPage"></h3>
+        <div id="last" class="kv" data-i18n="noRecord"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="version"></h3>
+        <div class="kv" id="ver2">—</div>
+        <p class="hint" data-i18n="hintVersion"></p>
+      </div>
+    </section>
+  </main>
+</div>
+<script type="module" src="./options.js"></script>

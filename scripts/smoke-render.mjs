@@ -1,0 +1,186 @@
+// @ts-check
+// Page-translation idempotence: toggling translate off/on (or spam-clicking)
+// must never stack twin translations under a paragraph. Three layers:
+// walker skips our own output, clearOne removes every consecutive own-block,
+// and a retired enable() loop never renders. Run: node scripts/smoke-render.mjs
+import { walkParagraphs } from "../packages/core/src/walker.js";
+import { renderBilingual, clearTranslations } from "../packages/core/src/renderer.js";
+let failures = 0;
+/** @param {boolean} cond @param {string} name */
+function ok(cond, name) {
+  console.log(cond ? `ok ${name}` : `FAIL ${name}`);
+  if (!cond) failures++;
+}
+// ---- mini DOM: document order, siblings, closest, querySelectorAll ----
+function makeEl(tag, text = "") {
+  const el = {
+    tagName: tag,
+    children: [],
+    parent: null,
+    attrs: {},
+    className: "",
+    textContent: text,
+    classList: {
+      contains: (c) => el.className.split(" ").includes(c),
+      add: (c) => {
+        const s = new Set(el.className.split(" ").filter(Boolean));
+        s.add(c);
+        el.className = [...s].join(" ");
+      },
+    },
+    get nextElementSibling() {
+      if (!el.parent) return null;
+      const sibs = el.parent.children;
+      const i = sibs.indexOf(el);
+      return sibs[i + 1] ?? null;
+    },
+    appendChild(c) {
+      c.parent = el;
+      el.children.push(c);
+      return c;
+    },
+    remove() {
+      if (!el.parent) return;
+      el.parent.children.splice(el.parent.children.indexOf(el), 1);
+      el.parent = null;
+    },
+    setAttribute(k, v) {
+      el.attrs[k] = v;
+    },
+    getAttribute(k) {
+      return el.attrs[k] ?? null;
+    },
+    removeAttribute(k) {
+      delete el.attrs[k];
+    },
+    insertAdjacentElement(_pos, node) {
+      const idx = el.parent.children.indexOf(el);
+      node.parent = el.parent;
+      el.parent.children.splice(idx + 1, 0, node);
+    },
+    closest(sel) {
+      const m = sel.match(/^\[([^\]]+)\]$|^.(.+)$/);
+      let n = el;
+      while (n) {
+        if (m[1] && n.attrs[m[1]] !== undefined) return n;
+        if (m[2] && n.className.split(" ").includes(m[2])) return n;
+        n = n.parent;
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      // only the two selectors the renderer/walker use
+      const wantClass = sel.startsWith(".") ? sel.slice(1) : null;
+      const wantAttr = sel.startsWith("[") ? sel.slice(1, -1) : null;
+      const out = [];
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (wantClass && c.className.split(" ").includes(wantClass)) out.push(c);
+          if (wantAttr && c.attrs[wantAttr] !== undefined) out.push(c);
+          walk(c);
+        }
+      };
+      walk(el);
+      return out;
+    },
+  };
+  return el;
+}
+// P/LI/H* collection in document order needs querySelectorAll on root.
+function makeRoot() {
+  const root = makeEl("ROOT");
+  const TAGS = ["P", "H1", "H2", "H3", "H4", "LI", "BLOCKQUOTE", "DT", "DD"];
+  root.querySelectorAll = (sel) => {
+    // walker passes tag lists; the renderer passes .xlt-block / [data-xlt-done]
+    if (sel.startsWith(".") || sel.startsWith("[")) {
+      const wantClass = sel.startsWith(".") ? sel.slice(1) : null;
+      const wantAttr = sel.startsWith("[") ? sel.slice(1, -1) : null;
+      const out = [];
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (wantClass && c.className.split(" ").includes(wantClass)) out.push(c);
+          if (wantAttr && c.attrs[wantAttr] !== undefined) out.push(c);
+          walk(c);
+        }
+      };
+      walk(root);
+      return out;
+    }
+    const tags = sel.split(",").map((s) => s.trim());
+    const out = [];
+    const walk = (n) => {
+      for (const c of n.children) {
+        if (tags.includes(c.tagName) && TAGS.includes(c.tagName)) out.push(c);
+        walk(c);
+      }
+    };
+    walk(root);
+    return out;
+  };
+  return root;
+}
+// @ts-ignore
+globalThis.HTMLElement = class {};
+// @ts-ignore
+globalThis.document = { createElement: (t) => makeEl(t) };
+// walker gates on instanceof HTMLElement: the fakes must really be instances
+const _makeEl = makeEl;
+// @ts-ignore
+makeEl = function (/** @type {string} */ tag, /** @type {string} */ text = "") {
+  const el = _makeEl(tag, text);
+  Object.setPrototypeOf(el, globalThis.HTMLElement.prototype);
+  return el;
+};
+
+const TEXT = "This library is against go patterns and it was vibecoded badly";
+const root = makeRoot();
+const li1 = makeEl("LI", TEXT);
+const li2 = makeEl("LI", TEXT + " twice as long here");
+root.appendChild(li1);
+root.appendChild(li2);
+
+// 1. walker finds fresh paragraphs
+ok(walkParagraphs(root).length === 2, "walker collects untranslated paragraphs");
+
+// 2. render twice (the old race) leaves exactly one block
+renderBilingual(li1, "译文一");
+renderBilingual(li1, "译文一");
+const blocksAfterDouble = root.children.filter((c) => c.className === "xlt-block");
+ok(blocksAfterDouble.length === 1, `re-render replaces instead of stacking (${blocksAfterDouble.length})`);
+
+// 3. a re-walk over a translated page comes back empty — never ZH→ZH twins
+renderBilingual(li2, "译文二");
+ok(walkParagraphs(root).length === 0, "walker skips translated paragraphs and our own blocks");
+
+// 4. twins planted by hand (two consecutive blocks = the reported screenshot)
+// are both removed by one re-render
+const twin = makeEl("DIV");
+twin.className = "xlt-block";
+twin.textContent = "译文一";
+li1.parent.children.splice(li1.parent.children.indexOf(li1) + 1, 0, twin);
+twin.parent = li1.parent;
+const before = root.children.filter((c) => c.className === "xlt-block").length;
+ok(before === 3, `setup planted a twin (${before} blocks)`);
+renderBilingual(li1, "译文一");
+const after = root.children.filter((c) => c.className === "xlt-block");
+ok(after.length === 2, `one re-render clears every consecutive twin (${after.length})`);
+ok(after.every((b) => b.textContent === "译文一" || b.textContent === "译文二"), "survivors are the current translations");
+
+// 5. our own blocks are never walker input: a paragraph nested inside a block
+// (theme markup, future renderer change) must not be walked as source text,
+// or its translation lands under our translation as a Chinese-to-Chinese twin.
+const holder = makeEl("DIV");
+holder.className = "xlt-block";
+holder.textContent = "";
+const nested = makeEl("P", "This nested paragraph looks translatable but lives inside our own output block");
+holder.appendChild(nested);
+root.appendChild(holder);
+const found = walkParagraphs(root);
+ok(!found.includes(nested), "paragraphs inside our blocks are not re-walked");
+
+// 6. clearTranslations restores the page exactly
+clearTranslations(root);
+ok(root.querySelectorAll("[data-xlt-done]").length === 0, "done markers removed");
+ok(root.children.filter((c) => c.className === "xlt-block").length === 0, "all blocks removed");
+ok(root.children.filter((c) => c.tagName === "LI").length === 2, "originals untouched");
+process.exit(failures ? 1 : 0);

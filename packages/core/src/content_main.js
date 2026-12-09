@@ -1,0 +1,142 @@
+// @ts-check
+// Shared content script, identical bundle shipped to all three platforms.
+// Entries: page FAB (full/content scope), selection bubble, input-box button,
+// popup + shortcut messages. Network always goes through background (page CSP!).
+// Display contract (bilingual, immersive-style): each translated paragraph is
+// injected DIRECTLY BELOW its original (renderer.renderBilingual), never in a
+// separate panel — paragraph-to-paragraph comparison is the whole point.
+import { walkParagraphs, renderBilingual, clearTranslations } from "./index.js";
+import { mountFloating } from "./floating.js";
+import { toast } from "./toast.js";
+import { setUiLang, t } from "./i18n.js";
+import { engineLabel } from "./engines.js";
+import { watchSelection, setSelectionEnabled } from "./selection.js";
+import { watchInputs } from "./inputs.js";
+import { resolveScopeRoot } from "./scope.js";
+import { ext, isSameTarget, pageLang, requestTranslate, storageSet } from "./ext.js";
+import { loadSettings } from "./settings.js";
+let on = false;
+let scope = "content";
+let runGen = 0; // every enable() owns a generation; disable() retires it
+/** @type {{ unmount: () => void, error: (msg: string) => void, refresh: () => void } | null} */
+let fab = null;
+async function enable() {
+  const gen = ++runGen;
+  on = true;
+  // Translating a page that is already in the target language is a no-op:
+  // say so instead of burning requests that return the same text.
+  let target = "zh-CN";
+  try {
+    target = (await loadSettings()).target || "zh-CN";
+  } catch {
+    /* defaults stand */
+  }
+  if (typeof document !== "undefined" && isSameTarget(document.documentElement?.lang ?? "", target)) {
+    on = false;
+    fab?.error(t("alreadyTarget"));
+    toast(t("alreadyTarget"), "info", 2000);
+    return;
+  }
+  toast(t("translating"), "info", 2000);
+  let els = [];
+  try {
+    els = walkParagraphs(resolveScopeRoot(scope));
+  } catch {
+    on = false;
+    return;
+  }
+  if (!els.length) {
+    on = false;
+    fab?.error(t("noContent"));
+    toast(t("noContent"), "err");
+    return;
+  }
+  let done = 0;
+  let lastErr = "";
+  let lastEngine = "?";
+  const t0 = Date.now();
+  for (let i = 0; i < els.length; i += 10) {
+    if (!on || gen !== runGen) break;
+    const batch = els.slice(i, i + 10);
+    const texts = batch.map((el) => (el.textContent || "").trim());
+    try {
+      const { texts: out, engine } = await requestTranslate(texts, undefined, pageLang());
+      // A toggle-off/on cycle in mid-flight retires this loop: the newer run
+      // owns the DOM, so rendering here would stack twins under each paragraph.
+      if (!on || gen !== runGen) break;
+      batch.forEach((el, k) => renderBilingual(el, out[k] ?? ""));
+      done += batch.length;
+      lastEngine = engine;
+      // last-run receipt: options page shows which engine actually ran
+      storageSet({ "xlt.last": { engine, ms: Date.now() - t0, at: Date.now(), n: done } }).catch(() => {});
+    } catch (e) {
+      lastErr = e instanceof Error ? e.message : String(e);
+      break;
+    }
+  }
+  if (gen !== runGen) return; // retired mid-flight: the newer run reports
+  if (!done) {
+    on = false; // nothing rendered: revert so next click retries instead of clearing
+    clearTranslations();
+    storageSet({ "xlt.last": { engine: "—", error: lastErr || "translate failed", at: Date.now(), n: 0 } }).catch(() => {});
+    fab?.error(lastErr || "translate failed");
+    toast(t("failed") + (lastErr || "translate failed"), "err");
+  } else {
+    toast(t("doneN", done, engineLabel(lastEngine)), "ok");
+  }
+}
+function disable() {
+  runGen++; // invalidate in-flight batches even if the user re-enables instantly
+  on = false;
+  clearTranslations();
+  toast(t("restored"), "info", 1500);
+}
+function toggle() {
+  if (on) disable();
+  else void enable();
+}
+function boot() {
+  watchSelection();
+  watchInputs();
+  fab = mountFloating({ onToggle: toggle, isActive: () => on });
+}
+loadSettings()
+  .then((s) => {
+    setUiLang(s.uiLang);
+    if (s.scope === "full" || s.scope === "content") scope = s.scope;
+    setSelectionEnabled(s.fab?.selection !== false);
+  })
+  .catch(() => {});
+// popup / options / floating menu write the same storage: stay in sync live.
+ext?.storage?.onChanged?.addListener?.((changes, area) => {
+  if (area !== "local" || typeof changes !== "object" || !changes) return;
+  if (changes.scope && (changes.scope.newValue === "full" || changes.scope.newValue === "content")) {
+    scope = changes.scope.newValue;
+  }
+  if (changes.uiLang && typeof changes.uiLang.newValue === "string") {
+    // Switching the UI language in another tab/page relabels this one live.
+    setUiLang(changes.uiLang.newValue);
+    fab?.refresh();
+  }
+  if (changes.fab && typeof changes.fab.newValue === "object") {
+    setSelectionEnabled(changes.fab.newValue?.selection !== false);
+    fab?.refresh();
+  }
+});
+if (typeof document !== "undefined" && document.body) {
+  boot(); // body ready (document_end/idle): mount immediately
+} else if (typeof document !== "undefined") {
+  // document_start: body doesn't exist yet — mounting now would throw and kill
+  // the whole bundle (then nothing works). Wait for it.
+  document.addEventListener("DOMContentLoaded", boot, { once: true });
+}
+// @ts-ignore
+globalThis.chrome?.runtime?.onMessage?.addListener?.(msgToggle);
+// @ts-ignore
+globalThis.browser?.runtime?.onMessage?.addListener?.(msgToggle);
+/** @param {{ type?: string, scope?: string }} msg */
+function msgToggle(msg) {
+  if (msg?.type !== "xlt:toggle") return;
+  if (msg.scope === "full" || msg.scope === "content") scope = msg.scope;
+  toggle();
+}

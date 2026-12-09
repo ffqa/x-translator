@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="icon" href="./icons/32.png" />
+<style>
+  body { width: 250px; font: 14px system-ui; padding: 12px; display: grid; gap: 10px; }
+  fieldset { border: 1px solid #ccc; border-radius: 8px; padding: 8px; margin: 0; }
+  legend { padding: 0 4px; color: #666; font-size: 12px; }
+  label { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+  select { width: 100%; box-sizing: border-box; padding: 4px; }
+  button.primary { width: 100%; padding: 8px; }
+  #status, #last { font-size: 12px; color: #666; min-height: 16px; }
+  #adv { background: none; border: none; color: #0ea5e9; cursor: pointer; font-size: 12px; padding: 0; }
+</style>
+<fieldset>
+  <legend data-i18n="scope"></legend>
+  <label><input type="radio" name="scope" value="content" /> <span data-i18n="scopeContent"></span></label>
+  <label><input type="radio" name="scope" value="full" /> <span data-i18n="scopeFull"></span></label>
+</fieldset>
+<label><span data-i18n="pageTarget"></span>
+  <select id="target"></select>
+</label>
+<label><input type="checkbox" id="showfab" checked /> <span data-i18n="showBall"></span></label>
+<button class="primary" id="go" data-i18n="translatePage"></button>
+<div id="last"></div>
+<div id="status"></div>
+<button id="adv" data-i18n="advanced"></button>
+<script type="module" src="./popup.js"></script>

@@ -1,0 +1,8 @@
+.xlt-block {
+  margin: 4px 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent, #4c8dff);
+  opacity: 0.92;
+  font-size: 0.95em;
+  line-height: 1.6;
+}
