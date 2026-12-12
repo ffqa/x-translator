@@ -60,6 +60,12 @@ export function walkParagraphs(root = document) {
     // translating it wastes requests and renders invisible duplicates.
     if (el.closest("[aria-hidden='true']")) continue;
     if (typeof el.getClientRects === "function" && el.getClientRects().length === 0) continue;
+    // sr-only style hiding keeps a 1×1 rect (X's a11y twin of the focal
+    // tweet is H1.sr-only): a real paragraph is never that tiny.
+    if (typeof el.getBoundingClientRect === "function") {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 && r.height < 2) continue;
+    }
     const text = (el.textContent || "").trim();
     if (text.length < 20) continue;
     if (!/[a-zA-Z]{3,}/.test(text)) continue; // nothing foreign to do
