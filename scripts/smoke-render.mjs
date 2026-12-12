@@ -59,11 +59,11 @@ function makeEl(tag, text = "") {
       el.parent.children.splice(idx + 1, 0, node);
     },
     closest(sel) {
-      const m = sel.match(/^\[([^\]]+)\]$|^.(.+)$/);
+      const m = sel.match(/^\[([^=\]]+)(?:='([^']*)')?\]$|^.(.+)$/);
       let n = el;
       while (n) {
-        if (m[1] && n.attrs[m[1]] !== undefined) return n;
-        if (m[2] && n.className.split(" ").includes(m[2])) return n;
+        if (m[1] && n.attrs[m[1]] !== undefined && (m[2] === undefined || n.attrs[m[1]] === m[2])) return n;
+        if (m[3] && n.className.split(" ").includes(m[3])) return n;
         n = n.parent;
       }
       return null;
@@ -210,4 +210,15 @@ tweetText.textContent = "A recycled post with entirely different wording now";
 ok(walkParagraphs(root).includes(tweetText), "recycled node with new text is re-walked");
 renderBilingual(tweetText, "新译文");
 ok(!walkParagraphs(root).includes(tweetText), "re-rendered recycled node is skipped again");
+// 9. hidden / a11y-only text is never translated (X keeps an sr-only twin)
+const srOnly = makeEl("DIV", "screen reader twin of the tweet body text");
+srOnly.getClientRects = () => [];
+root.appendChild(srOnly);
+ok(!walkParagraphs(root).includes(srOnly), "zero-rect (hidden) text block is skipped");
+const ariaHidden = makeEl("DIV");
+ariaHidden.attrs = { "aria-hidden": "true" };
+const ariaText = makeEl("DIV", "hidden twin text long enough to translate");
+ariaHidden.appendChild(ariaText);
+root.appendChild(ariaHidden);
+ok(!walkParagraphs(root).includes(ariaText), "aria-hidden subtree is skipped");
 process.exit(failures ? 1 : 0);

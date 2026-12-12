@@ -56,6 +56,10 @@ export function walkParagraphs(root = document) {
       }
     }
     if (wrapper) continue;
+    // Hidden / screen-reader-only text (X keeps an a11y twin of every tweet):
+    // translating it wastes requests and renders invisible duplicates.
+    if (el.closest("[aria-hidden='true']")) continue;
+    if (typeof el.getClientRects === "function" && el.getClientRects().length === 0) continue;
     const text = (el.textContent || "").trim();
     if (text.length < 20) continue;
     if (!/[a-zA-Z]{3,}/.test(text)) continue; // nothing foreign to do
