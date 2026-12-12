@@ -9,7 +9,9 @@ function makeEl(tag = "div") {
   const children = [];
   const e = {
     tagName: tag,
+    nodeType: 1,
     children,
+    attrs: {},
     style: {},
     listeners: {},
     dataset: {},
@@ -23,6 +25,50 @@ function makeEl(tag = "div") {
       children.push(c);
       c.parent = e;
       return c;
+    },
+    setAttribute(k, v) {
+      e.attrs[k] = String(v);
+    },
+    getAttribute(k) {
+      return e.attrs[k] ?? null;
+    },
+    removeAttribute(k) {
+      delete e.attrs[k];
+    },
+    get nextElementSibling() {
+      if (!e.parent) return null;
+      const sibs = e.parent.children;
+      return sibs[sibs.indexOf(e) + 1] ?? null;
+    },
+    insertAdjacentElement(_pos, node) {
+      const idx = e.parent.children.indexOf(e);
+      node.parent = e.parent;
+      e.parent.children.splice(idx + 1, 0, node);
+      return node;
+    },
+    closest(sel) {
+      for (const part of sel.split(",").map((s) => s.trim())) {
+        let n = e;
+        while (n) {
+          if (part.startsWith("[") && part.endsWith("]")) {
+            const kv = part.slice(1, -1).split("=");
+            const key = kv[0];
+            const want = kv[1]?.replace(/'/g, "");
+            if (n.attrs?.[key] !== undefined && (want === undefined || n.attrs[key] === want)) return n;
+          } else if (part.startsWith(".")) {
+            if ((n.className || "").split(" ").includes(part.slice(1))) return n;
+          } else if (n.tagName === part.toUpperCase()) return n;
+          n = n.parent;
+        }
+      }
+      return null;
+    },
+    contains(n) {
+      while (n) {
+        if (n === e) return true;
+        n = n.parent;
+      }
+      return false;
     },
     setAttribute() {},
     addEventListener(t, f) {
@@ -64,6 +110,7 @@ function makeEl(tag = "div") {
 const body = makeEl("body");
 const docListeners = {};
 let selText = "";
+let selAnchor = null;
 const sent = [];
 // @ts-ignore
 globalThis.window = {
@@ -73,6 +120,7 @@ globalThis.window = {
     toString: () => selText,
     isCollapsed: selText.length === 0,
     rangeCount: 1,
+    anchorNode: selAnchor,
     getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 100, top: 100, right: 300, bottom: 120 }) }),
   }),
 };
@@ -182,4 +230,30 @@ ok(body.children.length === 1, "fab press does not dismiss the chip");
 fireDoc("mouseup");
 await sleep(250);
 ok(body.children.length === 1, "fab mouseup does not duplicate the chip");
+// popover layer: a chip click IS an outside click (closes the menu), so the
+// translation must be embedded INTO the layer instead
+const popover = makeEl("DIV");
+popover.attrs = { role: "menu" };
+const item = makeEl("LI");
+const itemText = makeEl("DIV", "Delete this tweet forever and block");
+item.appendChild(itemText);
+popover.appendChild(item);
+body.appendChild(popover);
+selText = "Delete this tweet forever and block";
+selAnchor = itemText;
+fireDoc("mouseup");
+await sleep(250);
+ok(body.children.length === 1, "popover embed mounts no floating shell");
+ok(!body.children[0].querySelector(".chip"), "no chip inside a popover");
+const embedded = item.parent.children.find((c) => c.className === "xlt-block");
+ok(!!embedded && String(embedded.textContent).startsWith("T:"), "translation embedded below the menu item");
+ok(sent.length >= 1, "embed requested a translation");
+fireDoc("mouseup"); // same selection: no duplicate embed
+await sleep(250);
+ok(item.parent.children.filter((c) => c.className === "xlt-block").length === 1, "re-select does not duplicate the embed");
+selText = "Copy link to this post please";
+selAnchor = item;
+fireDoc("mouseup"); // different selection re-embeds at the new holder
+await sleep(250);
+ok(item.parent.children.some((c) => c.className === "xlt-block"), "second embed lands");
 process.exit(failures ? 1 : 0);

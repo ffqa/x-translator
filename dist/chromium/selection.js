@@ -9,6 +9,7 @@ import { engineLabel } from "./engines.js";
 import { loadSettings } from "./settings.js";
 import { LANGS } from "./langs.js";
 import { t } from "./i18n.js";
+import { renderBilingual } from "./renderer.js";
 const HOST_ID = "xlt-sel-host";
 // Compact one-row tabs: 简 / 繁 / EN / JP / KO / FR / DE. Two-step flow —
 // selecting text only offers a 译 chip; translation starts when it's clicked,
@@ -55,7 +56,54 @@ function dismiss() {
   shell = null;
   currentText = "";
   currentResult = "";
+  embeddedEl = null;
 }
+// Popover layers (menus, dialogs, tooltips) close on ANY outside click — the
+// chip/panel flow is an outside click by definition, so inside them the
+// translation is embedded INTO the layer, right below the selected text.
+const POPOVER_SEL = [
+  "[popover]",
+  "[role='menu'],[role='dialog'],[role='listbox'],[role='tooltip'],[role='grid']",
+  "[data-radix-popper-content-wrapper]",
+  ".tippy-box,.MuiPopover-root",
+].join(",");
+let embeddedEl = null;
+/** Duck-typed (no instanceof): works across frames and in DOM-stub tests.
+ * @param {Selection} sel @returns {HTMLElement | null} */
+function popoverOf(sel) {
+  const n = sel.anchorNode;
+  const el = /** @type {any} */ (n && n.nodeType === 1 ? n : n?.parentElement);
+  return el?.closest?.(POPOVER_SEL) ?? null;
+}
+/** @param {HTMLElement} pop @returns {HTMLElement | null} */
+function embedTarget(pop) {
+  const sel = window.getSelection?.();
+  const n = sel?.anchorNode;
+  const el = /** @type {any} */ (n && n.nodeType === 1 ? n : n?.parentElement);
+  if (!el || !pop.contains?.(el)) return null;
+  // Menu items translate as a unit; plain text holders get the nearest div.
+  return (
+    el.closest("li, p, [role='menuitem'], [role='option']") ??
+    el.closest("div") ??
+    el
+  );
+}
+/** @param {string} text @param {HTMLElement} pop */
+async function embed(text, pop) {
+  const holder = embedTarget(pop);
+  if (!holder) return;
+  currentText = text;
+  try {
+    const { texts } = await requestTranslate([text], currentLang, pageLang());
+    if (embeddedEl && embeddedEl.isConnected && embeddedEl !== holder) return; // newer selection took over
+    renderBilingual(holder, texts[0] ?? "");
+    embeddedEl = holder;
+    currentResult = texts[0] ?? "";
+  } catch {
+    /* popover may be gone mid-request: stay quiet */
+  }
+}
+
 /** @param {DOMRect} rect */
 function place(node, rect) {
   const pad = 8;
@@ -260,7 +308,15 @@ function check() {
     dismiss();
     return;
   }
-  if (text === currentText && shell) return;
+  if (text === currentText && (shell || embeddedEl)) return;
+  // Inside a popover the two-step flow cannot work (any outside click — the
+  // chip itself is one — closes the layer): embed directly instead.
+  const pop = popoverOf(sel);
+  if (pop) {
+    dismiss();
+    void embed(text, pop);
+    return;
+  }
   // Two-step: a selection only shows the 译 chip. Nothing translates (and no
   // panel covers the text) until the user asks for it.
   const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
