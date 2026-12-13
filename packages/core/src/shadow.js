@@ -3,15 +3,18 @@
 // Returns null outside DOM (lets bundles load in node for smoke tests).
 /**
  * @param {string} id
+ * @param {HTMLElement} [container] mount INSIDE this element (popover mode:
+ * a host under <html> is an outside click and closes the popover)
  * @returns {{ host: HTMLElement, root: ShadowRoot, unmount: () => void } | null}
  */
-export function createShadowHost(id) {
+export function createShadowHost(id, container) {
   if (typeof document === "undefined") return null;
   document.getElementById(id)?.remove();
   const host = document.createElement("div");
   host.id = id;
   const root = host.attachShadow({ mode: "open" });
-  overlayRoot().appendChild(host);
+  if (container) container.appendChild(host);
+  else overlayRoot().appendChild(host);
   markUiHost(host);
   return { host, root, unmount: () => { unmarkUiHost(host); host.remove(); } };
 }

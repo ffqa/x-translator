@@ -9,7 +9,6 @@ import { engineLabel } from "./engines.js";
 import { loadSettings } from "./settings.js";
 import { LANGS } from "./langs.js";
 import { t } from "./i18n.js";
-import { renderBilingual } from "./renderer.js";
 const HOST_ID = "xlt-sel-host";
 // Compact one-row tabs: 简 / 繁 / EN / JP / KO / FR / DE. Two-step flow —
 // selecting text only offers a 译 chip; translation starts when it's clicked,
@@ -56,18 +55,22 @@ function dismiss() {
   shell = null;
   currentText = "";
   currentResult = "";
-  embeddedEl = null;
+  // hostContainer is NOT cleared here: mount() re-dismisses on the
+  // chip→panel transition and must keep mounting into the same popover.
 }
-// Popover layers (menus, dialogs, tooltips) close on ANY outside click — the
-// chip/panel flow is an outside click by definition, so inside them the
-// translation is embedded INTO the layer, right below the selected text.
+// Popover layers (menus, dialogs, tooltips) close on ANY outside click — and
+// a host under <html> IS an outside click. So inside a popover the chip and
+// panel mount INTO the popover element: clicks on them stay inside the layer,
+// the popover stays open, and the panel keeps its own readable card style
+// (embedding raw text into the page flow collided with the rows below).
 const POPOVER_SEL = [
   "[popover]",
   "[role='menu'],[role='dialog'],[role='listbox'],[role='tooltip'],[role='grid']",
   "[data-radix-popper-content-wrapper]",
   ".tippy-box,.MuiPopover-root",
 ].join(",");
-let embeddedEl = null;
+/** @type {HTMLElement | null} popover the current chip/panel lives in */
+let hostContainer = null;
 /** Duck-typed (no instanceof): works across frames and in DOM-stub tests.
  * @param {Selection} sel @returns {HTMLElement | null} */
 function popoverOf(sel) {
@@ -75,37 +78,31 @@ function popoverOf(sel) {
   const el = /** @type {any} */ (n && n.nodeType === 1 ? n : n?.parentElement);
   return el?.closest?.(POPOVER_SEL) ?? null;
 }
-/** @param {HTMLElement} pop @returns {HTMLElement | null} */
-function embedTarget(pop) {
-  const sel = window.getSelection?.();
-  const n = sel?.anchorNode;
-  const el = /** @type {any} */ (n && n.nodeType === 1 ? n : n?.parentElement);
-  if (!el || !pop.contains?.(el)) return null;
-  // Menu items translate as a unit; plain text holders get the nearest div.
-  return (
-    el.closest("li, p, [role='menuitem'], [role='option']") ??
-    el.closest("div") ??
-    el
-  );
-}
-/** @param {string} text @param {HTMLElement} pop */
-async function embed(text, pop) {
-  const holder = embedTarget(pop);
-  if (!holder) return;
-  currentText = text;
-  try {
-    const { texts } = await requestTranslate([text], currentLang, pageLang());
-    if (embeddedEl && embeddedEl.isConnected && embeddedEl !== holder) return; // newer selection took over
-    renderBilingual(holder, texts[0] ?? "");
-    embeddedEl = holder;
-    currentResult = texts[0] ?? "";
-  } catch {
-    /* popover may be gone mid-request: stay quiet */
+/** Position within the popover when the chip/panel lives inside one.
+ * @param {HTMLElement} node @param {DOMRect} selRect @param {number} w @param {number} h */
+function placeInside(node, selRect, w, h) {
+  const pr = hostContainer?.getBoundingClientRect?.();
+  node.style.position = "absolute";
+  if (!pr || (!pr.width && !pr.height)) {
+    node.style.left = "8px";
+    node.style.top = "8px";
+    return;
   }
+  const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  node.style.left = Math.round(cl(selRect.left - pr.left, 4, Math.max(4, pr.width - w - 4))) + "px";
+  node.style.top = Math.round(cl(selRect.bottom - pr.top + 8, 4, Math.max(4, pr.height - h))) + "px";
 }
-
 /** @param {DOMRect} rect */
 function place(node, rect) {
+  if (hostContainer) {
+    // Narrow/short popovers (tooltips) must contain the card, not clip it.
+    const pr = hostContainer.getBoundingClientRect?.();
+    const w = pr && pr.width ? Math.max(180, Math.min(320, pr.width - 8)) : 336;
+    if (w < 336) node.style.width = w + "px";
+    if (pr && pr.height) node.style.maxHeight = Math.max(120, Math.min(260, pr.height - 8)) + "px";
+    placeInside(node, rect, w, 220);
+    return;
+  }
   const pad = 8;
   const w = 336;
   let left = Math.min(rect.left, window.innerWidth - w - pad);
@@ -214,7 +211,7 @@ function onTab(lang) {
 }
 function mount() {
   dismiss();
-  const created = createShadowHost(HOST_ID);
+  const created = createShadowHost(HOST_ID, hostContainer);
   if (!created) return null;
   shell = created;
   shell.root.appendChild(shadowStyle(CSS));
@@ -264,6 +261,11 @@ function mount() {
   panel.appendChild(body);
   panel.appendChild(tag);
   panel.appendChild(row);
+  // Panel clicks must not reach the popover's own handlers (menu item
+  // activation, outside-click close): our chrome is invisible to the layer.
+  for (const type of ["mousedown", "mouseup", "click"]) {
+    panel.addEventListener(type, (e) => e.stopPropagation());
+  }
   shell.root.appendChild(panel);
   const sel = window.getSelection?.();
   const rect = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
@@ -274,7 +276,7 @@ function mount() {
  * and starts translating; doing nothing (just copying) never translates. */
 function mountChip(rect) {
   dismiss();
-  const created = createShadowHost(HOST_ID);
+  const created = createShadowHost(HOST_ID, hostContainer);
   if (!created) return null;
   shell = created;
   shell.root.appendChild(shadowStyle(CSS));
@@ -282,6 +284,11 @@ function mountChip(rect) {
   chip.className = "chip";
   chip.textContent = t("translate");
   chip.title = t("translate");
+  // Keep the click from reaching the popover's own handlers (menu item
+  // activation, outside-click logic): our chrome must be invisible to it.
+  for (const type of ["mousedown", "mouseup", "click"]) {
+    chip.addEventListener(type, (e) => e.stopPropagation());
+  }
   chip.addEventListener("click", () => {
     const text = currentText;
     const openPanel = mount(); // mount() dismisses the chip host and builds anew
@@ -293,6 +300,10 @@ function mountChip(rect) {
   shell.root.appendChild(chip);
   const r = rect ?? { left: 20, top: 20, right: 40, bottom: 40 };
   const CHIP_W = 44;
+  if (hostContainer) {
+    placeInside(chip, /** @type {DOMRect} */ (/** @type {unknown} */ (r)), CHIP_W, 30);
+    return chip;
+  }
   chip.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - CHIP_W - 8)) + "px";
   chip.style.top = Math.max(8, Math.min(r.top - 6, window.innerHeight - 34)) + "px";
   return chip;
@@ -308,17 +319,10 @@ function check() {
     dismiss();
     return;
   }
-  if (text === currentText && (shell || embeddedEl)) return;
-  // Inside a popover the two-step flow cannot work (any outside click — the
-  // chip itself is one — closes the layer): embed directly instead.
-  const pop = popoverOf(sel);
-  if (pop) {
-    dismiss();
-    void embed(text, pop);
-    return;
-  }
-  // Two-step: a selection only shows the 译 chip. Nothing translates (and no
-  // panel covers the text) until the user asks for it.
+  if (text === currentText && shell) return;
+  // Inside a popover the chip/panel must live IN the layer (a host under
+  // <html> is an outside click and closes it). Two-step flow stays identical.
+  hostContainer = popoverOf(sel);
   const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
   if (mountChip(rect)) currentText = text;
 }

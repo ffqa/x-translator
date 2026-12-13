@@ -102,7 +102,7 @@ function makeEl(tag = "div") {
       return false;
     },
     fire(t, ev) {
-      for (const f of e.listeners[t] ?? []) f(ev ?? {});
+      for (const f of e.listeners[t] ?? []) f({ stopPropagation() {}, ...(ev ?? {}) });
     },
   };
   return e;
@@ -230,30 +230,35 @@ ok(body.children.length === 1, "fab press does not dismiss the chip");
 fireDoc("mouseup");
 await sleep(250);
 ok(body.children.length === 1, "fab mouseup does not duplicate the chip");
-// popover layer: a chip click IS an outside click (closes the menu), so the
-// translation must be embedded INTO the layer instead
+// popover layer: a host under <html> is an outside click and would close the
+// layer, so the chip AND panel mount INSIDE the popover element; the two-step
+// flow (select → chip → translate) stays identical
 const popover = makeEl("DIV");
 popover.attrs = { role: "menu" };
+popover.getBoundingClientRect = () => ({ left: 100, top: 100, right: 500, bottom: 400, width: 400, height: 300 });
 const item = makeEl("LI");
 const itemText = makeEl("DIV", "Delete this tweet forever and block");
 item.appendChild(itemText);
 popover.appendChild(item);
 body.appendChild(popover);
+const sentBefore = sent.length;
 selText = "Delete this tweet forever and block";
 selAnchor = itemText;
 fireDoc("mouseup");
 await sleep(250);
-ok(body.children.length === 1, "popover embed mounts no floating shell");
-ok(!body.children[0].querySelector(".chip"), "no chip inside a popover");
-const embedded = item.parent.children.find((c) => c.className === "xlt-block");
-ok(!!embedded && String(embedded.textContent).startsWith("T:"), "translation embedded below the menu item");
-ok(sent.length >= 1, "embed requested a translation");
-fireDoc("mouseup"); // same selection: no duplicate embed
-await sleep(250);
-ok(item.parent.children.filter((c) => c.className === "xlt-block").length === 1, "re-select does not duplicate the embed");
-selText = "Copy link to this post please";
-selAnchor = item;
-fireDoc("mouseup"); // different selection re-embeds at the new holder
-await sleep(250);
-ok(item.parent.children.some((c) => c.className === "xlt-block"), "second embed lands");
+ok(sent.length === sentBefore, "selecting inside a popover does NOT auto-translate");
+ok(body.children.length === 1, "popover chip host is not mounted under <html>");
+const popHost = popover.children.find((c) => c.id === "xlt-sel-host");
+ok(!!popHost && !!popHost.shadowRoot.querySelector(".chip"), "chip lives inside the popover");
+const popChip = popHost.shadowRoot.querySelector(".chip");
+ok(popChip.style.position === "absolute", "chip is absolutely positioned within the layer");
+popChip.fire("click");
+await sleep(120);
+ok(sent.length === sentBefore + 1, "chip click starts the translation");
+const popPanelHost = popover.children.find((c) => c.id === "xlt-sel-host");
+ok(!!popPanelHost && !!popPanelHost.shadowRoot.querySelector(".panel"), "panel also lives inside the popover");
+ok(popPanelHost.shadowRoot.querySelector(".panel").style.position === "absolute", "panel is absolutely positioned within the layer");
+ok(popPanelHost.shadowRoot.querySelector(".body").textContent.startsWith("T:"), "panel renders the translation");
+fireDoc("mousedown", { composedPath: () => [] }); // page click: popover contract dismisses us
+ok(!popover.children.some((c) => c.id === "xlt-sel-host"), "outside click removes our chrome");
 process.exit(failures ? 1 : 0);

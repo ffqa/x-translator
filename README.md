@@ -85,8 +85,9 @@ options 连通性实测逐个打免费两通道（Google 单条MyMemory 用 en �
 - 划词：选中 ≥2 字 → 选中**下方**出面板（不盖原文），顶部语言页签**全量 7 种**
   （与设置页/输入框/悬浮球菜单共用同一份 `LANGS`，默认中文，点 JP 即切日文），
   同文本同语言只请求一次；**弹出层内**（menu/dialog/tooltip/popover，如 X 的菜单）
-  不出 chip/面板——任何 outside click 都会关掉弹层——改为把译文直接**内嵌**在
-  选中文字所在条目下方（`renderBilingual`），弹层关闭即随 DOM 一起消失
+  chip 与结果面板**挂进弹层 DOM 内部**（挂在 `<html>` 下会被当成 outside click
+  关掉弹层）：两步流程不变，面板保留自己的深色卡片底（宽度/高度按弹层尺寸收敛），
+  点击面板不算离开弹层；弹层关闭时我们的 UI 随 DOM 一起消失
 - 输入框：聚焦**任何可写文本字段** → 字段框外侧出 `译` 钮（chip 在字段外、
   shadow host 内，不监听字段本身的事件）：多行 `<textarea>`、富文本编辑器
   （Quill/ProseMirror/TinyMCE-inline/Gmail 这类页内 `contenteditable`，
