@@ -3,7 +3,7 @@
 // must never stack twin translations under a paragraph. Three layers:
 // walker skips our own output, clearOne removes every consecutive own-block,
 // and a retired enable() loop never renders. Run: node scripts/smoke-render.mjs
-import { walkParagraphs } from "../packages/core/src/walker.js";
+import { walkParagraphs, walkBlocks, dominantScript } from "../packages/core/src/walker.js";
 import { renderBilingual, clearTranslations } from "../packages/core/src/renderer.js";
 let failures = 0;
 /** @param {boolean} cond @param {string} name */
@@ -226,4 +226,19 @@ srTwin.getClientRects = () => [{}];
 srTwin.getBoundingClientRect = () => ({ width: 1, height: 1 });
 root.appendChild(srTwin);
 ok(!walkParagraphs(root).includes(srTwin), "sr-only 1×1 text block is skipped");
+// 10. content-language sampling: the <html lang> attribute is NOT trusted
+// (x.com declares zh-CN while its posts are English)
+ok(dominantScript("这是一段纯中文的页面正文，没有任何外文内容") === "zh", "sample: pure Chinese → zh");
+ok(dominantScript("So anyway, this is a tweet in English") === "latin", "sample: English → latin");
+ok(dominantScript("これは日本語のテキストです") === "ja", "sample: Japanese kana wins");
+ok(dominantScript("이것은 한국어로 작성된 텍스트입니다") === "ko", "sample: Korean → ko");
+ok(dominantScript("") === "", "sample: empty → no verdict");
+ok(
+  dominantScript("首页 消息 通知 探索 Lucas Sahdo on X: Ok vibe coder, you got me before rewriting PHP") === "latin",
+  "sample: Chinese chrome + English feed reads as latin",
+);
+const zhBlock = makeEl("DIV", "这是一段足够长的纯中文段落用来测试取样逻辑");
+root.appendChild(zhBlock);
+ok(walkBlocks(root).includes(zhBlock), "walkBlocks keeps a Chinese-only block");
+ok(!walkParagraphs(root).includes(zhBlock), "walkParagraphs still only takes foreign text");
 process.exit(failures ? 1 : 0);

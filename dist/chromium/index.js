@@ -1,7 +1,7 @@
 // @ts-check
 // Shared core: ZERO browser-extension APIs in here (no chrome.*, no browser.*).
 // Platform shells inject adapters (translate engine, storage). DOM-only + fetch.
-export { walkParagraphs } from "./walker.js";
+export { walkParagraphs, walkBlocks, hasForeign, dominantScript } from "./walker.js";
 export { mountFloating } from "./floating.js";
 export { renderBilingual, clearTranslations } from "./renderer.js";
 export { translateTexts, freeTranslate, freeMyMemoryTranslate, byokTranslate, parseStringArray, parseStrictArray, assertSane, engineLabel, cooledDown, clearCooldowns } from "./engines.js";

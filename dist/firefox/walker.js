@@ -22,8 +22,14 @@ const CONTAINER = new Set([
 ]);
 const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT"]);
 const DONE = "data-xlt-done";
-/** @param {ParentNode} [root] @returns {HTMLElement[]} */
-export function walkParagraphs(root = document) {
+/** @param {string} text */
+export function hasForeign(text) {
+  return /[a-zA-Z]{3,}/.test(text);
+}
+/** Every eligible text block, ANY language — the content-language sample is
+ * taken from here: walkParagraphs' latin filter would bias it toward "foreign".
+ * @param {ParentNode} [root] @returns {HTMLElement[]} */
+export function walkBlocks(root = document) {
   const out = [];
   const els = root.querySelectorAll(QUERY);
   for (const el of els) {
@@ -68,12 +74,43 @@ export function walkParagraphs(root = document) {
     }
     const text = (el.textContent || "").trim();
     if (text.length < 20) continue;
-    if (!/[a-zA-Z]{3,}/.test(text)) continue; // nothing foreign to do
+
     out.push(el);
   }
   return out;
 }
+/** Text blocks that actually need translating (foreign text only).
+ * @param {ParentNode} [root] @returns {HTMLElement[]} */
+export function walkParagraphs(root = document) {
+  return walkBlocks(root).filter((el) => hasForeign(el.textContent || ""));
+}
 /** @param {string} tag */
 export function isSkippable(tag) {
   return SKIP.has(tag);
+}
+/** Dominant script of a text sample — decides whether the CONTENT is already
+ * in the target language. The document's `lang` attribute is a weak signal
+ * (x.com declares zh-CN while most posts are English), so the decision is
+ * made from the paragraphs that will actually be translated.
+ * @param {string} text @returns {"zh"|"ja"|"ko"|"ru"|"latin"|""} */
+export function dominantScript(text) {
+  let han = 0;
+  let kana = 0;
+  let hangul = 0;
+  let cyr = 0;
+  let latin = 0;
+  for (const ch of text) {
+    const c = /** @type {number} */ (ch.codePointAt(0));
+    if ((c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <= 0x4dbf)) han++;
+    else if (c >= 0x3040 && c <= 0x30ff) kana++;
+    else if (c >= 0xac00 && c <= 0xd7af) hangul++;
+    else if (c >= 0x0400 && c <= 0x04ff) cyr++;
+    else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) latin++;
+  }
+  if (!han && !kana && !hangul && !cyr && !latin) return "";
+  if (kana > 2) return "ja"; // kana is decisive for Japanese
+  if (hangul > han && hangul > latin && hangul > cyr) return "ko";
+  if (han >= latin && han >= cyr) return "zh";
+  if (cyr > latin) return "ru";
+  return "latin";
 }

@@ -5,7 +5,7 @@
 // Display contract (bilingual, immersive-style): each translated paragraph is
 // injected DIRECTLY BELOW its original (renderer.renderBilingual), never in a
 // separate panel — paragraph-to-paragraph comparison is the whole point.
-import { walkParagraphs, renderBilingual, clearTranslations } from "./index.js";
+import { walkParagraphs, walkBlocks, hasForeign, dominantScript, renderBilingual, clearTranslations } from "./index.js";
 import { mountFloating } from "./floating.js";
 import { toast } from "./toast.js";
 import { setUiLang, t } from "./i18n.js";
@@ -13,7 +13,7 @@ import { engineLabel } from "./engines.js";
 import { watchSelection, setSelectionEnabled } from "./selection.js";
 import { watchInputs } from "./inputs.js";
 import { resolveScopeRoot } from "./scope.js";
-import { ext, isSameTarget, pageLang, requestTranslate, storageSet } from "./ext.js";
+import { ext, pageLang, requestTranslate, storageSet } from "./ext.js";
 import { loadSettings } from "./settings.js";
 let on = false;
 let scope = "content";
@@ -77,37 +77,55 @@ async function translateNew(gen) {
 }
 /** @type {{ unmount: () => void, error: (msg: string) => void, refresh: () => void } | null} */
 let fab = null;
+/** Script family of a target language code (for the content-language check).
+ * @param {string} code @returns {"zh"|"ja"|"ko"|"latin"} */
+function targetScript(code) {
+  const base = String(code || "").split("-")[0].toLowerCase();
+  if (base === "zh") return "zh";
+  if (base === "ja") return "ja";
+  if (base === "ko") return "ko";
+  return "latin"; // en / fr / de
+}
 async function enable() {
   const gen = ++runGen;
   on = true;
-  // Translating a page that is already in the target language is a no-op:
-  // say so instead of burning requests that return the same text.
+  // The document's lang attribute is a weak signal (x.com declares zh-CN
+  // while most posts are English). Decide from what will actually be
+  // translated: sample the blocks themselves, any script, unfiltered.
   let target = "zh-CN";
   try {
     target = (await loadSettings()).target || "zh-CN";
   } catch {
     /* defaults stand */
   }
-  if (typeof document !== "undefined" && isSameTarget(document.documentElement?.lang ?? "", target)) {
+  let blocks = [];
+  try {
+    blocks = walkBlocks(resolveScopeRoot(scope));
+  } catch {
+    on = false;
+    return;
+  }
+  if (!blocks.length) {
+    on = false;
+    fab?.error(t("noContent"));
+    toast(t("noContent"), "err");
+    return;
+  }
+  const sample = blocks.slice(0, 24).map((el) => el.textContent || "").join(" ").slice(0, 1200);
+  if (dominantScript(sample) === targetScript(target)) {
     on = false;
     fab?.error(t("alreadyTarget"));
     toast(t("alreadyTarget"), "info", 2000);
     return;
   }
-  toast(t("translating"), "info", 2000);
-  let els = [];
-  try {
-    els = walkParagraphs(resolveScopeRoot(scope));
-  } catch {
-    on = false;
-    return;
-  }
+  const els = blocks.filter((el) => hasForeign(el.textContent || ""));
   if (!els.length) {
     on = false;
     fab?.error(t("noContent"));
     toast(t("noContent"), "err");
     return;
   }
+  toast(t("translating"), "info", 2000);
   let done = 0;
   let lastErr = "";
   let lastEngine = "?";
