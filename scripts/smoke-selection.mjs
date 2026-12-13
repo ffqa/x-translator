@@ -105,6 +105,14 @@ function makeEl(tag = "div") {
       for (const f of e.listeners[t] ?? []) f({ stopPropagation() {}, ...(ev ?? {}) });
     },
   };
+  let text = "";
+  Object.defineProperty(e, "textContent", {
+    get: () => text + children.map((c) => c.textContent).join(""),
+    set: (v) => {
+      text = String(v);
+      if (v === "") children.length = 0;
+    },
+  });
   return e;
 }
 const body = makeEl("body");
@@ -121,7 +129,7 @@ globalThis.window = {
     isCollapsed: selText.length === 0,
     rangeCount: 1,
     anchorNode: selAnchor,
-    getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 100, top: 100, right: 300, bottom: 120 }) }),
+    getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 100, top: 100, right: 600, bottom: 120, width: 500 }) }),
   }),
 };
 globalThis.window.self = globalThis.window;
@@ -149,7 +157,7 @@ globalThis.chrome = {
   runtime: {
     sendMessage: async (msg) => {
       sent.push(msg);
-      return { ok: true, texts: [`T:${msg.target}:${msg.texts[0]}`], engine: "free" };
+      return { ok: true, texts: msg.texts.map((x) => `T:${msg.target}:${x}`), engine: "free" };
     },
   },
 };
@@ -184,6 +192,7 @@ await sleep(80);
 const panelBody = body.children[0].querySelector(".body");
 ok(sent.length === 1 && sent[0].target === "zh-CN", "chip opens panel with page default target");
 ok(panelBody.textContent === "T:zh-CN:hello world", "result shown in panel body");
+ok(body.children[0].querySelector(".panel").style.width === "500px", `panel takes the selection's width (${body.children[0].querySelector(".panel").style.width})`);
 // switch to JP → per-request target, same text
 const jp = tabs.find((x) => x.dataset.code === "ja");
 jp.fire("click");
@@ -230,6 +239,19 @@ ok(body.children.length === 1, "fab press does not dismiss the chip");
 fireDoc("mouseup");
 await sleep(250);
 ok(body.children.length === 1, "fab mouseup does not duplicate the chip");
+// multi-paragraph selection: paragraphs are sent and rendered separately
+selText = "First paragraph line one.\n\nSecond paragraph follows here.";
+selAnchor = null; // not inside a popover
+fireDoc("mouseup");
+await sleep(250);
+body.children[0].querySelector(".chip").fire("click");
+await sleep(150);
+const multiBody = body.children[0].querySelector(".body");
+ok(multiBody.querySelectorAll(".para").length === 2, "two selected paragraphs → two cards");
+ok(sent.at(-1).texts.length === 2, "paragraphs sent as separate strings");
+ok(multiBody.textContent.includes(":First") && multiBody.textContent.includes(":Second"), "each paragraph translated separately");
+fireDoc("mousedown", { composedPath: () => [] });
+ok(body.children.length === 0, "multi test cleaned up");
 // popover layer: a host under <html> is an outside click and would close the
 // layer, so the chip AND panel mount INSIDE the popover element; the two-step
 // flow (select → chip → translate) stays identical

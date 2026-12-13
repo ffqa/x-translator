@@ -18,9 +18,11 @@ const CSS = [
   ".chip{position:fixed;z-index:2147483647;height:26px;min-width:26px;padding:0 8px;border-radius:13px;",
   "background:#111;color:#fff;border:none;font-size:12px;font-weight:600;cursor:pointer;",
   "box-shadow:0 2px 8px rgba(0,0,0,.28);font-family:system-ui,sans-serif}",
-  ".panel{position:fixed;z-index:2147483647;width:320px;max-height:260px;overflow:auto;",
+  ".panel{position:fixed;z-index:2147483647;width:320px;max-height:80vh;overflow:auto;",
   "background:#111;color:#fff;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.35);",
   "font-family:system-ui,sans-serif;font-size:14px;line-height:1.5}",
+  ".para{margin:0 0 10px}",
+  ".para:last-child{margin-bottom:0}",
   ".tabs{display:flex;gap:3px;align-items:center;padding:8px 10px 0;flex-wrap:nowrap}",
   ".tab{background:transparent;color:#999;border:none;border-radius:6px;padding:3px 7px;",
   "font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}",
@@ -79,8 +81,8 @@ function popoverOf(sel) {
   return el?.closest?.(POPOVER_SEL) ?? null;
 }
 /** Position within the popover when the chip/panel lives inside one.
- * @param {HTMLElement} node @param {DOMRect} selRect @param {number} w @param {number} h */
-function placeInside(node, selRect, w, h) {
+ * @param {HTMLElement} node @param {DOMRect} selRect @param {number} w */
+function placeInside(node, selRect, w) {
   const pr = hostContainer?.getBoundingClientRect?.();
   node.style.position = "absolute";
   if (!pr || (!pr.width && !pr.height)) {
@@ -90,26 +92,36 @@ function placeInside(node, selRect, w, h) {
   }
   const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   node.style.left = Math.round(cl(selRect.left - pr.left, 4, Math.max(4, pr.width - w - 4))) + "px";
-  node.style.top = Math.round(cl(selRect.bottom - pr.top + 8, 4, Math.max(4, pr.height - h))) + "px";
+  const top = Math.round(cl(selRect.bottom - pr.top + 8, 4, Math.max(4, pr.height - 60)));
+  node.style.top = top + "px";
+  // Prefer showing everything: scroll only when the popover box cannot fit.
+  node.style.maxHeight = Math.max(120, pr.height - top - 8) + "px";
+}
+/** Panel width: 320 default; with a selection, take the selection's own
+ * width so the card aligns with the selected block (never past the cap:
+ * popover width, else viewport). @param {DOMRect} [rect] */
+function panelWidth(rect) {
+  const pr = hostContainer?.getBoundingClientRect?.();
+  const cap = pr && pr.width ? pr.width - 8 : window.innerWidth - 16;
+  const want = Math.max(320, rect?.width || 0);
+  return Math.round(Math.max(180, Math.min(want, cap)));
 }
 /** @param {DOMRect} rect */
 function place(node, rect) {
+  const w = panelWidth(rect);
+  node.style.width = w + "px";
   if (hostContainer) {
-    // Narrow/short popovers (tooltips) must contain the card, not clip it.
-    const pr = hostContainer.getBoundingClientRect?.();
-    const w = pr && pr.width ? Math.max(180, Math.min(320, pr.width - 8)) : 336;
-    if (w < 336) node.style.width = w + "px";
-    if (pr && pr.height) node.style.maxHeight = Math.max(120, Math.min(260, pr.height - 8)) + "px";
-    placeInside(node, rect, w, 220);
+    placeInside(node, rect, w);
     return;
   }
   const pad = 8;
-  const w = 336;
   let left = Math.min(rect.left, window.innerWidth - w - pad);
   node.style.left = Math.max(pad, left) + "px";
   let top = rect.bottom + 8;
   if (top + 200 > window.innerHeight) top = Math.max(pad, rect.top - 208);
   node.style.top = Math.max(pad, top) + "px";
+  // Full text, no scrollbar — unless it would leave the viewport.
+  node.style.maxHeight = Math.max(120, window.innerHeight - top - 12) + "px";
 }
 function setBusy() {
   const b = shell?.root.querySelector(".body");
@@ -117,11 +129,24 @@ function setBusy() {
   const tag = shell?.root.querySelector(".tag");
   if (tag) tag.textContent = currentLang;
 }
-/** @param {string} text @param {string} engine */
-function setResult(text, engine) {
-  currentResult = text;
+/** @param {string[]} texts @param {string} engine */
+function setResult(texts, engine) {
+  currentResult = texts.filter(Boolean).join("\n\n");
   const b = shell?.root.querySelector(".body");
-  if (b) b.textContent = text || "(empty)";
+  if (b) {
+    if (!texts.length) {
+      b.textContent = "(empty)";
+    } else {
+      // One card per selected paragraph: the original's paragraphing is kept.
+      b.textContent = "";
+      for (const t of texts) {
+        const p = document.createElement("div");
+        p.className = "para";
+        p.textContent = t;
+        b.appendChild(p);
+      }
+    }
+  }
   const tag = shell?.root.querySelector(".tag");
   if (tag) tag.textContent = engineLabel(engine);
 }
@@ -194,15 +219,20 @@ async function run() {
       return;
     }
   }
+  // Split the selection into its own paragraphs and translate them as
+  // separate strings: the reply keeps the original paragraphing instead of
+  // a merged blob.
+  const paras = currentText.split(/\n+/).map((s) => s.trim()).filter(Boolean);
   try {
-    const { texts, engine } = await requestTranslate([currentText], currentLang, pageLang());
+    const { texts, engine } = await requestTranslate(paras, currentLang, pageLang());
     if (!shell || !currentText) return; // dismissed mid-flight
-    setResult(texts[0] ?? "", engine);
+    setResult(texts, engine);
   } catch (e) {
     if (!shell) return;
-    setResult(t("failed") + (e instanceof Error ? e.message : String(e)), "!");
+    setResult([t("failed") + (e instanceof Error ? e.message : String(e))], "!");
   }
 }
+
 /** @param {string} lang */
 function onTab(lang) {
   if (!shell || lang === currentLang) return;
