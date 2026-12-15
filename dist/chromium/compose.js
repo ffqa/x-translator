@@ -5,7 +5,7 @@
 // cache. Copy takes the whole translation. No textarea events are touched on
 // the page: this panel is entirely our own UI.
 import { createShadowHost, shadowStyle } from "./shadow.js";
-import { pageLang, requestTranslate } from "./ext.js";
+import { ext, pageLang, requestTranslate } from "./ext.js";
 import { loadSettings } from "./settings.js";
 import { t } from "./i18n.js";
 
@@ -39,9 +39,12 @@ let out = null;
 let status = null;
 let timer = 0;
 let pass = 0;
+let draft = ""; // survives close/reopen (accidental × must not eat the text)
 /** para → translation for the current pass's target (cleared on target change) */
 const done = new Map();
 let doneTarget = "";
+/** @type {((changes: any, area: string) => void) | null} */
+let onChange = null;
 
 /** Open (or focus) the compose panel. The floating-ball rail button calls this. */
 /** @param {{left?: number, top?: number}} [anchor] viewport point where the
@@ -67,7 +70,9 @@ function teardown() {
   ta = null;
   out = null;
   status = null;
-  done.clear(); // close = clean slate; the background cache still absorbs repeats
+  if (onChange) ext?.storage?.onChanged?.removeListener?.(onChange);
+  onChange = null;
+  done.clear(); // background cache still absorbs repeats on the next pass
   doneTarget = "";
 }
 
@@ -95,7 +100,21 @@ function mount(anchor) {
   head.appendChild(x);
   ta = document.createElement("textarea");
   ta.placeholder = t("composePlaceholder");
-  ta.addEventListener("input", schedule);
+  ta.value = draft;
+  ta.addEventListener("input", () => {
+    draft = ta.value || "";
+    schedule();
+  });
+  // Global target switched while the panel is open → retranslate the draft.
+  onChange = (changes, area) => {
+    if (area !== "local" || !changes?.target || !shell) return;
+    const next = changes.target.newValue;
+    if (typeof next !== "string" || next === doneTarget) return;
+    done.clear();
+    doneTarget = "";
+    if (paras().length) void translate();
+  };
+  ext?.storage?.onChanged?.addListener?.(onChange);
   out = document.createElement("div");
   out.className = "out";
   status = document.createElement("div");
@@ -131,6 +150,7 @@ function mount(anchor) {
     panel.style.right = "";
   }
   ta.focus();
+  if (draft.trim()) schedule(); // restore the last draft's translation
 }
 
 function schedule() {

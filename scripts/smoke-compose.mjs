@@ -92,9 +92,21 @@ globalThis.window.top = globalThis.window;
 Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async (s) => { copied = s; clipCalls++; } } }, configurable: true });
 // @ts-ignore
 globalThis.document = { createElement: (t) => makeEl(t), getElementById: () => null, addEventListener() {}, body };
+const listeners = new Set();
+const stored = {};
 // @ts-ignore
 globalThis.chrome = {
-  storage: { local: { get: (keys, cb) => cb({}), set: (o, cb) => cb?.() } },
+  storage: {
+    local: { get: (keys, cb) => cb({ ...stored }), set: (o, cb) => cb?.() },
+    onChanged: {
+      addListener: (f) => listeners.add(f),
+      removeListener: (f) => listeners.delete(f),
+      _fire: (changes, area) => {
+        for (const [k, v] of Object.entries(changes || {})) stored[k] = v.newValue;
+        for (const f of listeners) f(changes, area);
+      },
+    },
+  },
   runtime: {
     sendMessage: async (msg) => {
       sent.push(msg);
@@ -155,8 +167,20 @@ ok(p2.style.left === "576px" && p2.style.top === "100px", `anchored placement cl
 closeCompose();
 openCompose(); // no anchor: default CSS position (right/top), nothing over the ball
 ok(!body.children[0].querySelector(".cmp").style.left, "unanchored open keeps the CSS default position");
+ok(body.children[0].querySelector("textarea").value === "Hello world again.", "draft text survives close/reopen");
 
-// close removes everything
+// global target switch while open → retranslate the draft (stub listener)
+const sentBeforeSwitch = sent.length;
+const onChanged = globalThis.chrome.storage.onChanged;
+ok(!!onChanged && typeof onChanged.addListener === "function", "storage.onChanged listener wired");
+globalThis.chrome.storage.onChanged._fire({ target: { newValue: "ja" } }, "local");
+await sleep(150);
+ok(sent.length === sentBeforeSwitch + 1 && sent.at(-1).target === "ja", "target switch retranslates the open draft");
+
+// close removes everything (draft text itself is kept for the next open)
 closeCompose();
 ok(body.children.length === 0, "close tears the panel down");
+openCompose();
+ok(body.children[0].querySelector("textarea").value === "Hello world again.", "draft restored after an accidental ×");
+closeCompose();
 process.exit(failures ? 1 : 0);

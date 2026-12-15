@@ -65,3 +65,12 @@ $("go").onclick = async () => {
     status("✗");
   }
 };
+$("compose").onclick = async () => {
+  try {
+    const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id != null) await ext.tabs.sendMessage(tab.id, { type: "xlt:compose" });
+    window.close();
+  } catch {
+    status("✗");
+  }
+};
