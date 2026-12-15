@@ -44,12 +44,15 @@ const done = new Map();
 let doneTarget = "";
 
 /** Open (or focus) the compose panel. The floating-ball rail button calls this. */
-export function openCompose() {
+/** @param {{left?: number, top?: number}} [anchor] viewport point where the
+ * panel's near edge should sit — floating.js passes the BALL column so the
+ * panel flies out to the page side and never covers the ball or its rail. */
+export function openCompose(anchor) {
   if (shell) {
     ta?.focus();
     return;
   }
-  mount();
+  mount(anchor);
 }
 export function closeCompose() {
   teardown();
@@ -68,7 +71,8 @@ function teardown() {
   doneTarget = "";
 }
 
-function mount() {
+/** @param {{left?: number, top?: number}} [anchor] */
+function mount(anchor) {
   const created = createShadowHost(HOST_ID);
   if (!created) return;
   shell = created;
@@ -118,6 +122,14 @@ function mount() {
   panel.appendChild(status);
   panel.appendChild(row);
   shell.root.appendChild(panel);
+  if (anchor && typeof anchor.left === "number") {
+    // Fly out beside the ball column (same contract as the 232px panels):
+    // anchor.left is the panel's LEFT edge already computed by floating.js.
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    panel.style.left = Math.round(cl(anchor.left, 8, Math.max(8, window.innerWidth - 448))) + "px";
+    panel.style.top = Math.round(cl(anchor.top ?? 72, 8, Math.max(8, window.innerHeight - 320))) + "px";
+    panel.style.right = "";
+  }
   ta.focus();
 }
 

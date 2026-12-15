@@ -146,6 +146,15 @@ ok(body.children[0].querySelector(".out").querySelectorAll(".para").length === 1
 body.children[0].querySelector(".row").children.find((b) => (b.className || "").includes("keep")).fire("click");
 await sleep(50);
 ok(clipCalls === 1 && copied === "T:zh-CN:Hello world again.", `copy takes the rendered translation (${JSON.stringify(copied)})`);
+// anchored flyout: floating.js computes the panel's LEFT edge beside the ball
+// column; compose clamps it into the viewport (stub viewport is 1024 wide)
+closeCompose();
+openCompose({ left: 900, top: 100 });
+let p2 = body.children[0].querySelector(".cmp");
+ok(p2.style.left === "576px" && p2.style.top === "100px", `anchored placement clamps into view (${p2.style.left}, ${p2.style.top})`);
+closeCompose();
+openCompose(); // no anchor: default CSS position (right/top), nothing over the ball
+ok(!body.children[0].querySelector(".cmp").style.left, "unanchored open keeps the CSS default position");
 
 // close removes everything
 closeCompose();

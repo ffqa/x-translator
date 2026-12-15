@@ -473,11 +473,22 @@ export function mountFloating(opts) {
   }
   const railGlobal = railBtn("◎", t("transSettings"), (b) => openPanel("global", b));
   const railBall = railBtn("☰", t("ballSettings"), (b) => openPanel("ball", b));
-  const railCompose = railBtn("✎", t("compose"), () => {
+  const railCompose = railBtn("✎", t("compose"), (b) => {
     hideAll();
     reopenBlocked = true;
-    openCompose();
+    // Fly out to the PAGE side of the BALL column (the rail icons sit inside
+    // that column, so the icon box alone would still overlap the ball).
+    const icon = typeof b.getBoundingClientRect === "function" ? b.getBoundingClientRect() : null;
+    const ball = btn.getBoundingClientRect?.() ?? icon;
+    if (ball && ball.width) {
+      const w = 440;
+      const left = dock === "right" ? ball.left - 8 - w : ball.right + 8;
+      openCompose({ left, top: (icon ?? ball).top });
+    } else {
+      openCompose();
+    }
   });
+
   const railClose = railBtn(
     "×",
     t("close"),
