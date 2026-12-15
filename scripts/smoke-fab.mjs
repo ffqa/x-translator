@@ -197,12 +197,12 @@ const rail = host.querySelector(".rail");
 ok(!!rail && rail.classList.contains("show"), "hover opens icon rail");
 ok(!menu.classList.contains("open"), "hover alone does not open panel");
 const railBtns = () => rail.querySelectorAll(".rbtn");
-ok(railBtns().length === 3, "rail has exactly three icon buttons");
+ok(railBtns().length === 4, "rail has exactly four icon buttons");
 const railByTitle = (title) => railBtns().find((n) => n.title === title);
 const railGlobal = () => railByTitle("翻译设置");
 const railBall = () => railByTitle("悬浮球设置");
 const railX = () => railByTitle("关闭");
-ok(railBtns().length === 3 && railBtns().every((b) => b.title), "rail buttons all carry titles");
+ok(railBtns().length === 4 && railBtns().every((b) => b.title), "rail buttons all carry titles");
 // translator submenu: target select + scope seg
 railGlobal().fire("click");
 ok(menu.classList.contains("open"), "translator icon opens panel");
@@ -228,7 +228,7 @@ ok(px + 232 <= iconBox.left, "panel never covers the icon column or the ball");
 // above the ball starts with × (the reported misclick).
 const titles = () => railBtns().map((b) => b.title);
 ok(titles()[0] === "关闭", `rail above the ball puts close on top (${titles().join(" / ")})`);
-ok(titles().slice(1).join("|") === "悬浮球设置|翻译设置", "the other two keep a stable order");
+ok(titles().slice(1).join("|") === "写作翻译|悬浮球设置|翻译设置", "the other three keep a stable order");
 // The ball pushed near the top must unpack its rail BELOW it (the reported bug
 // was a rail that always grew upward no matter where the ball was).
 btn.fire("mouseleave");
@@ -240,8 +240,8 @@ await sleep(30);
 btn.fire("mouseenter");
 await sleep(5);
 const lowTitles = () => railBtns().map((b) => b.title);
-ok(lowTitles()[2] === "关闭", `rail below the ball puts close at the bottom (${lowTitles().join(" / ")})`);
-ok(lowTitles().slice(0, 2).join("|") === "翻译设置|悬浮球设置", "settings icons stay next to the ball");
+ok(lowTitles()[3] === "关闭", `rail below the ball puts close at the bottom (${lowTitles().join(" / ")})`);
+ok(lowTitles().slice(0, 3).join("|") === "翻译设置|悬浮球设置|写作翻译", "settings icons stay next to the ball");
 // Travel reservation: the rail must fit on the side it unpacks to, so the ball
 // can never rest where its rail would clip (the competitor reserves this room;
 // here the bound follows the ball's half, symmetric top and bottom).

@@ -1,0 +1,173 @@
+// @ts-check
+// Compose panel (the writing overlay): type or paste; after a short pause the
+// paragraphs translate in place. Incremental — only paragraphs that are new or
+// changed since the last pass hit the engine; repeats hit the background
+// cache. Copy takes the whole translation. No textarea events are touched on
+// the page: this panel is entirely our own UI.
+import { createShadowHost, shadowStyle } from "./shadow.js";
+import { pageLang, requestTranslate } from "./ext.js";
+import { loadSettings } from "./settings.js";
+import { t } from "./i18n.js";
+
+const HOST_ID = "xlt-compose-host";
+const CSS = [
+  ".cmp{position:fixed;z-index:2147483647;right:24px;top:72px;width:440px;max-width:calc(100vw - 32px);",
+  "max-height:calc(100vh - 104px);display:flex;flex-direction:column;",
+  "background:#111;color:#fff;border-radius:10px;box-shadow:0 6px 22px rgba(0,0,0,.35);",
+  "font-family:system-ui,sans-serif;font-size:14px;line-height:1.5}",
+  ".head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 6px}",
+  ".head span{font-size:13px;font-weight:600}",
+  ".x{background:transparent;color:#999;border:none;font-size:14px;cursor:pointer;padding:0 4px}",
+  ".cmp textarea{box-sizing:border-box;width:calc(100% - 24px);margin:0 12px;min-height:120px;",
+  "resize:vertical;background:#1b2029;color:#fff;border:1px solid #333;border-radius:8px;",
+  "padding:8px 10px;font:inherit;line-height:1.5}",
+  ".cmp textarea:focus{outline:none;border-color:#0ea5e9}",
+  ".out{flex:1;overflow:auto;padding:10px 12px 4px;white-space:pre-wrap;word-break:break-word}",
+  ".para{margin:0 0 10px}",
+  ".para:last-child{margin-bottom:2px}",
+  ".para.dim{color:#9ca3af}",
+  ".status{padding:0 12px 4px;font-size:11px;color:#7dd3fc;min-height:16px}",
+  ".row{display:flex;gap:8px;padding:0 12px 10px}",
+  ".row button{background:#333;color:#fff;border:none;border-radius:6px;",
+  "padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit}",
+  ".row button.keep{background:#0c4a6e}",
+].join("");
+
+let shell = null;
+let ta = null;
+let out = null;
+let status = null;
+let timer = 0;
+let pass = 0;
+/** para → translation for the current pass's target (cleared on target change) */
+const done = new Map();
+let doneTarget = "";
+
+/** Open (or focus) the compose panel. The floating-ball rail button calls this. */
+export function openCompose() {
+  if (shell) {
+    ta?.focus();
+    return;
+  }
+  mount();
+}
+export function closeCompose() {
+  teardown();
+}
+
+function teardown() {
+  clearTimeout(timer);
+  timer = 0;
+  pass++;
+  shell?.unmount();
+  shell = null;
+  ta = null;
+  out = null;
+  status = null;
+  done.clear(); // close = clean slate; the background cache still absorbs repeats
+  doneTarget = "";
+}
+
+function mount() {
+  const created = createShadowHost(HOST_ID);
+  if (!created) return;
+  shell = created;
+  shell.root.appendChild(shadowStyle(CSS));
+  const panel = document.createElement("div");
+  panel.className = "cmp";
+  // Our own chrome must be invisible to the page: never let these events leak.
+  for (const type of ["mousedown", "mouseup", "click", "keydown"]) {
+    panel.addEventListener(type, (e) => e.stopPropagation());
+  }
+  const head = document.createElement("div");
+  head.className = "head";
+  const title = document.createElement("span");
+  title.textContent = t("compose");
+  const x = document.createElement("button");
+  x.className = "x";
+  x.textContent = "×";
+  x.addEventListener("click", teardown);
+  head.appendChild(title);
+  head.appendChild(x);
+  ta = document.createElement("textarea");
+  ta.placeholder = t("composePlaceholder");
+  ta.addEventListener("input", schedule);
+  out = document.createElement("div");
+  out.className = "out";
+  status = document.createElement("div");
+  status.className = "status";
+  const row = document.createElement("div");
+  row.className = "row";
+  const copy = document.createElement("button");
+  copy.className = "keep";
+  copy.textContent = t("copyResult");
+  copy.addEventListener("click", async () => {
+    const all = [...done.values()].filter(Boolean).join("\n\n");
+    if (!all) return;
+    try {
+      await navigator.clipboard.writeText(all);
+      copy.textContent = t("copied");
+    } catch {
+      copy.textContent = t("copyFailed");
+    }
+  });
+  row.appendChild(copy);
+  panel.appendChild(head);
+  panel.appendChild(ta);
+  panel.appendChild(out);
+  panel.appendChild(status);
+  panel.appendChild(row);
+  shell.root.appendChild(panel);
+  ta.focus();
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(() => void translate(), 800);
+  if (timer && typeof timer.unref === "function") timer.unref();
+}
+
+function paras() {
+  return (ta?.value || "").split(/\n+/).map((s) => s.trim()).filter(Boolean);
+}
+
+async function translate() {
+  if (!shell || !ta) return;
+  const list = paras();
+  const target = await loadSettings().then((s) => s.target || "zh-CN").catch(() => "zh-CN");
+  if (target !== doneTarget) {
+    done.clear();
+    doneTarget = target;
+  }
+  for (const k of [...done.keys()]) {
+    if (!list.includes(k)) done.delete(k); // dropped from the draft
+  }
+  const pending = list.filter((p) => !done.has(p) || !done.get(p));
+  const gen = ++pass;
+  if (pending.length) {
+    if (status) status.textContent = t("translating");
+    try {
+      const { texts, engine } = await requestTranslate(pending, target, pageLang());
+      if (gen !== pass || !shell) return; // newer pass or closed
+      pending.forEach((p, i) => done.set(p, texts[i] ?? ""));
+      if (status) status.textContent = t("doneN", list.length, engine);
+    } catch (e) {
+      if (gen !== pass || !shell) return;
+      if (status) status.textContent = t("failed") + (e instanceof Error ? e.message : String(e));
+    }
+  }
+  render(list);
+}
+
+/** @param {string[]} list */
+function render(list) {
+  if (!out) return;
+  out.textContent = "";
+  if (!list.length) return;
+  for (const p of list) {
+    const div = document.createElement("div");
+    div.className = "para" + (done.has(p) ? "" : " dim");
+    div.textContent = done.get(p) ?? "…";
+    out.appendChild(div);
+  }
+}

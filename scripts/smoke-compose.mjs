@@ -1,0 +1,153 @@
+// @ts-check
+// Compose panel smoke: open from the rail call, type → debounced translate,
+// per-paragraph cards, incremental passes (only new paragraphs sent), copy,
+// close. Run: node scripts/smoke-compose.mjs
+function cls() {
+  const s = new Set();
+  return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) };
+}
+function makeEl(tag = "div") {
+  const children = [];
+  const e = {
+    tagName: tag,
+    nodeType: 1,
+    children,
+    attrs: {},
+    style: {},
+    listeners: {},
+    dataset: {},
+    id: "",
+    className: "",
+    value: "",
+    placeholder: "",
+    classList: cls(),
+    shadowRoot: null,
+    parent: null,
+    appendChild(c) {
+      children.push(c);
+      c.parent = e;
+      return c;
+    },
+    setAttribute(k, v) {
+      e.attrs[k] = String(v);
+    },
+    getAttribute(k) {
+      return e.attrs[k] ?? null;
+    },
+    addEventListener(t, f) {
+      (e.listeners[t] ??= []).push(f);
+    },
+    attachShadow() {
+      const r = makeEl("#shadow");
+      e.shadowRoot = r;
+      return r;
+    },
+    focus() {
+      e.focused = true;
+    },
+    querySelector(sel) {
+      return e.querySelectorAll(sel)[0] ?? null;
+    },
+    querySelectorAll(sel) {
+      const wantClass = sel.startsWith(".") ? sel.slice(1) : null;
+      const wantTag = wantClass ? null : sel.toLowerCase();
+      const found = [];
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (wantClass && (c.className || "").split(" ").includes(wantClass)) found.push(c);
+          else if (wantTag && String(c.tagName).toLowerCase() === wantTag) found.push(c);
+          walk(c);
+        }
+      };
+      if (e.shadowRoot) walk(e.shadowRoot);
+      walk(e);
+      return found;
+    },
+    remove() {
+      if (e.parent) e.parent.children.splice(e.parent.children.indexOf(e), 1);
+    },
+    fire(t, ev) {
+      for (const f of e.listeners[t] ?? []) f({ stopPropagation() {}, ...(ev ?? {}) });
+    },
+  };
+  let text = "";
+  Object.defineProperty(e, "textContent", {
+    get: () => text + children.map((c) => c.textContent).join(""),
+    set: (v) => {
+      text = String(v);
+      if (v === "") children.length = 0;
+    },
+  });
+  return e;
+}
+const body = makeEl("body");
+const sent = [];
+let copied = "";
+let clipCalls = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// @ts-ignore
+globalThis.window = { innerWidth: 1024, innerHeight: 768, getSelection: () => null };
+globalThis.window.self = globalThis.window;
+globalThis.window.top = globalThis.window;
+Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async (s) => { copied = s; clipCalls++; } } }, configurable: true });
+// @ts-ignore
+globalThis.document = { createElement: (t) => makeEl(t), getElementById: () => null, addEventListener() {}, body };
+// @ts-ignore
+globalThis.chrome = {
+  storage: { local: { get: (keys, cb) => cb({}), set: (o, cb) => cb?.() } },
+  runtime: {
+    sendMessage: async (msg) => {
+      sent.push(msg);
+      return { ok: true, texts: msg.texts.map((x) => `T:${msg.target}:${x}`), engine: "free" };
+    },
+  },
+};
+const { openCompose, closeCompose } = await import("../packages/core/src/compose.js");
+let failures = 0;
+/** @param {boolean} cond @param {string} name */
+function ok(cond, name) {
+  console.log(cond ? `ok ${name}` : `FAIL ${name}`);
+  if (!cond) failures++;
+}
+
+openCompose();
+ok(body.children.length === 1, "compose panel mounts into its own host");
+const panel = body.children[0].querySelector(".cmp");
+ok(!!panel && !!panel.querySelector("textarea"), "panel has the draft textarea");
+ok(panel.querySelector("textarea").focused === true, "textarea focused on open");
+
+// type two paragraphs → debounced pass translates BOTH as separate strings
+const ta = panel.querySelector("textarea");
+ta.value = "Hello world again.\n\nSecond paragraph stands.";
+ta.fire("input");
+ok(body.children[0].querySelector(".out").children.length === 0, "typing alone does not translate");
+await sleep(1100); // past the 800ms debounce + engine
+const out = body.children[0].querySelector(".out");
+ok(sent.length === 1 && sent[0].texts.length === 2, "paragraphs sent as one batch of separate strings");
+ok(out.querySelectorAll(".para").length === 2, "one card per paragraph");
+ok(out.textContent.includes("T:zh-CN:Hello world again."), "first paragraph translated");
+ok(out.textContent.includes("T:zh-CN:Second paragraph stands."), "second paragraph translated");
+
+// add a third paragraph → incremental: ONLY the new one goes out
+ta.value = "Hello world again.\n\nSecond paragraph stands.\n\nThird paragraph joins.";
+ta.fire("input");
+await sleep(1100);
+ok(sent.length === 2 && sent[1].texts.length === 1, "incremental pass sends only the new paragraph");
+ok(body.children[0].querySelector(".out").querySelectorAll(".para").length === 3, "three cards after the pass");
+
+// removing text → cache trimmed, no request for what is already translated
+ta.value = "Hello world again.";
+ta.fire("input");
+await sleep(1100);
+ok(sent.length === 2, "no request when nothing is new");
+ok(body.children[0].querySelector(".out").querySelectorAll(".para").length === 1, "dropped paragraph disappears from the output");
+
+// copy takes the whole translation
+body.children[0].querySelector(".row").children.find((b) => (b.className || "").includes("keep")).fire("click");
+await sleep(50);
+ok(clipCalls === 1 && copied === "T:zh-CN:Hello world again.", `copy takes the rendered translation (${JSON.stringify(copied)})`);
+
+// close removes everything
+closeCompose();
+ok(body.children.length === 0, "close tears the panel down");
+process.exit(failures ? 1 : 0);

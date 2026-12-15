@@ -1,13 +1,14 @@
 // @ts-check
-// Floating translate button. Hover reveals a compact icon rail (settings /
-// ball settings / close) — NOT a big panel. Clicking a rail icon opens a
-// narrow panel (232px). Draggable, prefs persisted.
+// Floating translate button. Hover reveals a compact icon rail (translate
+// settings / ball settings / compose / close) — NOT a big panel. Clicking a
+// rail icon opens a narrow panel (232px). Draggable, prefs persisted.
 import { createShadowHost, shadowStyle, ensureOverlayAttached } from "./shadow.js";
 import { loadSettings, saveSettings } from "./settings.js";
 import { LANGS } from "./langs.js";
 import { ext } from "./ext.js";
 import { setUiLang, t, UI_LANGS } from "./i18n.js";
 import { BALL, ballCss, fabIconSvg } from "./ball.js";
+import { openCompose } from "./compose.js";
 // Ball mark = the extension logo's double arrow, drawn with currentColor so it
 // follows the ball's state (dark on white, white on the active blue, white on
 // error red). Language-neutral: the UI ships in 7 languages, no CJK/Latin text.
@@ -428,6 +429,7 @@ export function mountFloating(opts) {
     // them on every applyAll so a language switch is not frozen into the rail.
     railGlobal.title = t("transSettings");
     railBall.title = t("ballSettings");
+    railCompose.title = t("compose");
     railClose.title = t("close");
     btn.classList.toggle("small", !!pref.small);
     btn.classList.toggle("dark", !!pref.dark);
@@ -471,6 +473,11 @@ export function mountFloating(opts) {
   }
   const railGlobal = railBtn("◎", t("transSettings"), (b) => openPanel("global", b));
   const railBall = railBtn("☰", t("ballSettings"), (b) => openPanel("ball", b));
+  const railCompose = railBtn("✎", t("compose"), () => {
+    hideAll();
+    reopenBlocked = true;
+    openCompose();
+  });
   const railClose = railBtn(
     "×",
     t("close"),
@@ -488,7 +495,7 @@ export function mountFloating(opts) {
    * @param {boolean} below
    */
   function orderRail(below) {
-    const want = below ? [railGlobal, railBall, railClose] : [railClose, railBall, railGlobal];
+    const want = below ? [railGlobal, railBall, railCompose, railClose] : [railClose, railCompose, railBall, railGlobal];
     const cur = [...rail.children];
     if (cur.length === want.length && cur.every((c, i) => c === want[i])) return;
     rail.textContent = "";
