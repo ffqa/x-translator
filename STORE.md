@@ -92,8 +92,8 @@ English: This extension does not collect or transmit any personal data. The only
 
 | 项 | Chrome Web Store | Edge Add-ons | Firefox AMO | Safari |
 |---|---|---|---|---|
-| 产物 | `dist/chromium` 打 zip | 同 Chrome，同一 zip | `release/xlt-firefox.xpi` | Xcode 工程（converter 转出后签名） |
-| 发布前改 | — | — | `platforms/firefox/manifest.json` 的 `gecko.id` 换正式 id | App 图标走 Xcode Asset |
+| 产物 | `release/xlt-chromium.zip`（`node scripts/zip.mjs chromium`） | 同 Chrome，同一 zip | `release/xlt-firefox.xpi` | `release/xlt-safari.zip` → converter 出 Xcode 工程后签名 |
+| 发布前改 | — | — | ~~gecko.id~~ 已设 `xlt-translator@neatcn.com`（AMO 首次提交后不可改） | App 图标走 Xcode Asset |
 | 账号 | $5 一次性 | 免费 Microsoft Partner Center | 免费 | $99/年 Apple Developer |
 | 审核重点 | `<all_urls>` 说明 + 无远程代码声明 | 宽松 | add-on 描述一致性 | 隐私详情 + 截图 |
 
