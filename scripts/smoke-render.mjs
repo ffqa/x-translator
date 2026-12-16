@@ -4,7 +4,7 @@
 // walker skips our own output, clearOne removes every consecutive own-block,
 // and a retired enable() loop never renders. Run: node scripts/smoke-render.mjs
 import { walkParagraphs, walkBlocks, dominantScript } from "../packages/core/src/walker.js";
-import { renderBilingual, clearTranslations } from "../packages/core/src/renderer.js";
+import { renderBilingual, clearTranslations, sourceText } from "../packages/core/src/renderer.js";
 let failures = 0;
 /** @param {boolean} cond @param {string} name */
 function ok(cond, name) {
@@ -12,14 +12,13 @@ function ok(cond, name) {
   if (!cond) failures++;
 }
 // ---- mini DOM: document order, siblings, closest, querySelectorAll ----
-function makeEl(tag, text = "") {
+function makeEl(tag, text0 = "") {
   const el = {
     tagName: tag,
     children: [],
     parent: null,
     attrs: {},
     className: "",
-    textContent: text,
     classList: {
       contains: (c) => el.className.split(" ").includes(c),
       add: (c) => {
@@ -84,6 +83,14 @@ function makeEl(tag, text = "") {
       return out;
     },
   };
+  let text = text0;
+  Object.defineProperty(el, "textContent", {
+    get: () => text + el.children.map((c) => c.textContent).join(""),
+    set: (v) => {
+      text = String(v);
+      if (v === "") el.children.length = 0;
+    },
+  });
   return el;
 }
 // P/LI/H* collection in document order needs querySelectorAll on root.
@@ -149,7 +156,7 @@ ok(walkParagraphs(root).length === 2, "walker collects untranslated paragraphs")
 // 2. render twice (the old race) leaves exactly one block
 renderBilingual(li1, "译文一");
 renderBilingual(li1, "译文一");
-const blocksAfterDouble = root.children.filter((c) => c.className === "xlt-block");
+const blocksAfterDouble = li1.querySelectorAll(".xlt-block");
 ok(blocksAfterDouble.length === 1, `re-render replaces instead of stacking (${blocksAfterDouble.length})`);
 
 // 3. a re-walk over a translated page comes back empty — never ZH→ZH twins
@@ -163,10 +170,10 @@ twin.className = "xlt-block";
 twin.textContent = "译文一";
 li1.parent.children.splice(li1.parent.children.indexOf(li1) + 1, 0, twin);
 twin.parent = li1.parent;
-const before = root.children.filter((c) => c.className === "xlt-block").length;
+const before = root.querySelectorAll(".xlt-block").length;
 ok(before === 3, `setup planted a twin (${before} blocks)`);
 renderBilingual(li1, "译文一");
-const after = root.children.filter((c) => c.className === "xlt-block");
+const after = [...root.querySelectorAll(".xlt-block")];
 ok(after.length === 2, `one re-render clears every consecutive twin (${after.length})`);
 ok(after.every((b) => b.textContent === "译文一" || b.textContent === "译文二"), "survivors are the current translations");
 
@@ -241,4 +248,15 @@ const zhBlock = makeEl("DIV", "这是一段足够长的纯中文段落用来测�
 root.appendChild(zhBlock);
 ok(walkBlocks(root).includes(zhBlock), "walkBlocks keeps a Chinese-only block");
 ok(!walkParagraphs(root).includes(zhBlock), "walkParagraphs still only takes foreign text");
+// 11. structure-safe placement: the block is a CHILD of the paragraph —
+// sibling insertion into a grid/table container tears the layout apart
+// (Reddit cards, host tables)
+const card = makeEl("DIV", "Reddit-style card body long enough to be collected and translated");
+root.appendChild(card);
+const siblingsBefore = root.children.length;
+renderBilingual(card, "译文");
+ok(card.children[0]?.className === "xlt-block", "block is a child of the paragraph container");
+ok(root.children.length === siblingsBefore, "no sibling was inserted into the container");
+ok(walkParagraphs(root).includes(card) === false || card.children.length === 1, "rendered card is not re-walked as foreign");
+ok(sourceText(card) === "Reddit-style card body long enough to be collected and translated", "sourceText excludes our own output");
 process.exit(failures ? 1 : 0);

@@ -1,5 +1,5 @@
 // @ts-check
-import { srcSig } from "./renderer.js";
+import { srcSig, sourceText } from "./renderer.js";
 // Paragraph collection: leaf text blocks worth translating. Site-agnostic:
 // the classic paragraph tags PLUS styled containers (X and new Reddit render
 // post text as <div> with inline children — a <p>-only walker misses every
@@ -40,7 +40,7 @@ export function walkBlocks(root = document) {
     const doneOwner = /** @type {Element | null} */ (el.closest(`[${DONE}]`));
     if (doneOwner) {
       if (doneOwner !== el) continue; // inside an already translated paragraph
-      if (doneOwner.getAttribute(DONE) === srcSig((el.textContent || "").trim())) continue;
+      if (doneOwner.getAttribute(DONE) === srcSig(sourceText(el))) continue;
       el.removeAttribute(DONE); // recycled node: its text changed since render
     }
     // Never translate our own output: a re-walk over a translated page must
@@ -56,6 +56,8 @@ export function walkBlocks(root = document) {
     // Wrapper, not a text block: an inner container will be collected instead.
     let wrapper = false;
     for (const child of el.children) {
+      // our own inside-placed block is NOT a real container
+      if (/** @type {any} */ (child).classList?.contains("xlt-block")) continue;
       if (CONTAINER.has(child.tagName)) {
         wrapper = true;
         break;
@@ -72,7 +74,7 @@ export function walkBlocks(root = document) {
       const r = el.getBoundingClientRect();
       if (r.width < 2 && r.height < 2) continue;
     }
-    const text = (el.textContent || "").trim();
+    const text = sourceText(el);
     if (text.length < 20) continue;
 
     out.push(el);
@@ -82,7 +84,7 @@ export function walkBlocks(root = document) {
 /** Text blocks that actually need translating (foreign text only).
  * @param {ParentNode} [root] @returns {HTMLElement[]} */
 export function walkParagraphs(root = document) {
-  return walkBlocks(root).filter((el) => hasForeign(el.textContent || ""));
+  return walkBlocks(root).filter((el) => hasForeign(sourceText(el)));
 }
 /** @param {string} tag */
 export function isSkippable(tag) {
