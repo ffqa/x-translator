@@ -118,9 +118,10 @@ markdown 闲聊直接判失败走降级，不会把 md 灌进页面；划词/输
 
 ## 版本与构建号
 
-- `manifest.version` 是**语义版本**，只随真实功能里程碑升（当前 0.2.0）；
-  绝不拿它区分"有没有重新构建"，否则很快就烧到 100.0.0。
+- `manifest.version` 每次提交**自动** patch +1（`scripts/bump.mjs` 由
+  `.githooks/pre-commit` 调用）：patch 0–99，到 100 进位 `0.3.0`（当前 0.2.x）。
+  新克隆需启用一次钩子：`git config core.hooksPath .githooks`。
 - 每次构建生成 `build.json`：`{version, build, builtAt}`。`build` 有 git 时取短 hash
   （脏工作区带 `+dirty`），无 git 时取全部源码的内容哈希（同源码重复构建立即同 id，
-  改一行就变）。options 页顶部直接显示 `v0.2.0 · build h2e492880 · 时间`。
-- 判断"手里是不是新包"看 build id，不看版本号。
+  改一行就变）。options 页顶部直接显示 `v0.2.x · build h… · 时间`。
+- 判断"手里是不是新包"看 build id，版本号每提交必变。

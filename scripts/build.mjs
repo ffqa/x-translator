@@ -29,8 +29,8 @@ async function buildOne(plat) {
     const from = e === "background.js" ? join(SHARED, e) : join(CORE, e);
     execFileSync("bun", ["build", from, "--outfile", join(dist, e), "--format", "iife", "--minify"], { stdio: "pipe" });
   }
-  // Build stamp: version stays semantic (release milestones only); this is the
-  // "did I reload the new build?" answer. Never encode builds into version.
+  // Build stamp: version auto-bumps per commit (pre-commit hook); the build
+  // id is still the "did I reload the new build?" answer.
   // Build id: git short hash when available, else content hash of all sources
   // (this dir may not be a git checkout — a stamp of "nogit" answers nothing).
   let buildId = "";

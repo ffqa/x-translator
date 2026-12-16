@@ -133,8 +133,20 @@ export function mountFloating(opts) {
     if (typeof cw !== "number" || cw <= 0) return window.innerWidth;
     return Math.min(window.innerWidth, cw);
   }
+  /** Horizontal bounds of what the user can actually see: a classic
+   * scrollbar narrows it, and pinch-zoom (visualViewport) can park fixed UI
+   * outside the visible window. Re-read on every call. */
+  function bounds() {
+    const vv = /** @type {any} */ (window).visualViewport;
+    const offL = typeof vv?.offsetLeft === "number" ? vv.offsetLeft : 0;
+    const vw = typeof vv?.width === "number" && vv.width > 0 ? vv.width : viewW();
+    const left = Math.max(0, Math.min(offL, viewW()));
+    const right = Math.max(left, Math.min(viewW(), offL + vw));
+    return { left, right };
+  }
   function edgeOf(x, ballW) {
-    return x + ballW / 2 < viewW() / 2 ? "left" : "right";
+    const b = bounds();
+    return x + ballW / 2 < (b.left + b.right) / 2 ? "left" : "right";
   }
   function applyPos() {
     const small = !!pref.small;
@@ -142,15 +154,16 @@ export function mountFloating(opts) {
     const RAIL_H = 3 * ICON + 2 * (small ? 4 : 6);
     const SZ = small ? BALL.small.size : BALL.normal.size; // plate diameter
     const PAD = (SZ - (small ? BALL.small.discR : BALL.normal.discR) * 2) / 2;
+    const b = bounds();
     let ballX;
     dock = "right";
     if (pref.x != null) {
       // free drag position → snap to the nearer edge on release (see endDrag)
-      ballX = Math.max(0, Math.min(viewW() - SZ, pref.x));
+      ballX = Math.max(b.left, Math.min(b.right - SZ, pref.x));
       dock = edgeOf(ballX, SZ);
     } else {
       dock = "right";
-      ballX = viewW() - SZ;
+      ballX = b.right - SZ;
     }
     const ballY =
       pref.y != null
@@ -165,7 +178,7 @@ export function mountFloating(opts) {
     else if (!flipDown && ballY - RAIL_H - 8 < 4) flipDown = true;
     // Docked: the plate's flat side sits on the border (BALL.gap = 0); its
     // padding is what keeps the icon off the edge.
-    ballX = dock === "right" ? viewW() - SZ - BALL.gap : BALL.gap;
+    ballX = dock === "right" ? b.right - SZ - BALL.gap : b.left + BALL.gap;
     const discLeft = ballX + PAD;
     const discRight = ballX + SZ - PAD;
     btn.style.left = ballX + "px";
@@ -556,7 +569,8 @@ export function mountFloating(opts) {
     const SZ = pref.small ? BALL.small.size : BALL.normal.size;
     const ICON = pref.small ? 22 : 30;
     const RAIL_H = 3 * ICON + 2 * (pref.small ? 4 : 6);
-    btn.style.left = Math.max(0, Math.min(viewW() - SZ, origLeft + e.clientX - downX)) + "px";
+    const db = bounds();
+    btn.style.left = Math.max(db.left, Math.min(db.right - SZ, origLeft + e.clientX - downX)) + "px";
     btn.style.top = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight) + "px";
     btn.style.right = "";
     btn.style.transform = "";
@@ -568,11 +582,12 @@ export function mountFloating(opts) {
       const SZ = pref.small ? BALL.small.size : BALL.normal.size;
       const ICON = pref.small ? 22 : 30;
       const RAIL_H = 3 * ICON + 2 * (pref.small ? 4 : 6);
-      let x = Math.max(0, Math.min(viewW() - SZ, origLeft + e.clientX - downX));
+      const eb = bounds();
+      let x = Math.max(eb.left, Math.min(eb.right - SZ, origLeft + e.clientX - downX));
       const y = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight);
       // snap: ball lives ONLY on the left/right edge, never mid-air
       // preview the docked gap while dragging, so release does not jump
-      x = edgeOf(x, SZ) === "left" ? BALL.gap : viewW() - SZ - BALL.gap;
+      x = edgeOf(x, SZ) === "left" ? eb.left + BALL.gap : eb.right - SZ - BALL.gap;
       void saveFab({ x: Math.round(x), y: Math.round(y) });
     }
   };
@@ -605,13 +620,31 @@ export function mountFloating(opts) {
       if (bd && bd !== de) mo.observe(bd, opts);
       teardown.push(() => mo.disconnect());
     }
+    const onResize = () => {
+      ensureOverlayAttached(host);
+      applyPos();
+    };
     if (typeof window !== "undefined" && window.addEventListener) {
-      const onResize = () => {
-        ensureOverlayAttached(host);
-        applyPos();
-      };
       window.addEventListener("resize", onResize);
       teardown.push(() => window.removeEventListener?.("resize", onResize));
+    }
+    // Classic scrollbars appear/disappear AFTER load (content grows): the
+    // layout width changes with no window resize — a ResizeObserver on <html>
+    // fires on that box change and re-docks the ball.
+    if (typeof ResizeObserver === "function" && de?.nodeType === 1) {
+      const ro = new ResizeObserver(onResize);
+      ro.observe(de);
+      teardown.push(() => ro.disconnect());
+    }
+    // Pinch-zoom (visualViewport) can park fixed UI outside the visible window.
+    const vv = /** @type {any} */ (window).visualViewport;
+    if (vv?.addEventListener) {
+      vv.addEventListener("resize", onResize);
+      vv.addEventListener("scroll", onResize);
+      teardown.push(() => {
+        vv.removeEventListener?.("resize", onResize);
+        vv.removeEventListener?.("scroll", onResize);
+      });
     }
   } catch {
     /* no DOM events available (tests, exotic frames) */

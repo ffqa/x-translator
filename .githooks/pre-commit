@@ -1,0 +1,9 @@
+#!/bin/sh
+# Every commit bumps the extension version (patch 0..99, then minor+1.0) and
+# rebuilds dist so build.json carries it. Enable once per clone:
+#   git config core.hooksPath .githooks
+set -e
+cd "$(git rev-parse --show-toplevel)"
+node scripts/bump.mjs >/dev/null
+node scripts/build.mjs >/dev/null
+git add platforms/chromium/manifest.json platforms/firefox/manifest.json platforms/safari/manifest.json dist package.json
