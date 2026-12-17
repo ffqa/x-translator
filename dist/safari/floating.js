@@ -130,6 +130,7 @@ export function mountFloating(opts) {
   // body{overflow-y:auto} is a common pattern) — documentElement.clientWidth
   // alone misses the body one, so take the tightest of both plus a probe that
   // measures the document's classic scrollbar width directly.
+  let lastHealLog = 0;
   let scrollW = 0;
   function measureScrollW() {
     try {
@@ -137,8 +138,14 @@ export function mountFloating(opts) {
       probe.style.cssText = "position:absolute;top:-999px;left:-999px;width:100px;height:100px;overflow:scroll;visibility:hidden";
       (document.body || document.documentElement)?.appendChild?.(probe);
       const w = (probe.offsetWidth || 0) - (probe.clientWidth || 0);
-      scrollW = Number.isFinite(w) && w > 0 ? w : 0;
       probe.remove();
+      // Only count it while a scrollbar is actually shown: a short page with
+      // none would otherwise keep the ball 15px inside the edge forever.
+      const sc = document.scrollingElement || document.documentElement;
+      const shown =
+        (sc && sc.scrollHeight > sc.clientHeight + 1) ||
+        (document.body && document.body.scrollHeight > document.body.clientHeight + 1);
+      scrollW = shown && Number.isFinite(w) && w > 0 ? w : 0;
     } catch {
       scrollW = 0;
     }
@@ -183,7 +190,7 @@ export function mountFloating(opts) {
       dock = "right";
       ballX = b.right - SZ;
     }
-    const ballY =
+    let ballY =
       pref.y != null
         ? clampBallY(pref.y, SZ, RAIL_H, window.innerHeight)
         : Math.round(window.innerHeight / 2 - SZ / 2);
@@ -197,12 +204,49 @@ export function mountFloating(opts) {
     // Docked: the plate's flat side sits on the border (BALL.gap = 0); its
     // padding is what keeps the icon off the edge.
     ballX = dock === "right" ? b.right - SZ - BALL.gap : b.left + BALL.gap;
-    const discLeft = ballX + PAD;
-    const discRight = ballX + SZ - PAD;
     btn.style.left = ballX + "px";
     btn.style.top = ballY + "px";
     btn.style.right = "";
     btn.style.transform = "";
+    // SELF-HEAL: whatever broke the coordinate system (zoom/transform on
+    // <html>, inner scrollers, anything we did not predict) shows up as the
+    // RENDERED box landing off the intended spot — measure it once and
+    // compensate. Report when it fires so the cause can be reported.
+    const rb = btn.getBoundingClientRect?.();
+    if (rb && Number.isFinite(rb.left) && rb.width) {
+      const dx = (dock === "right" ? b.right : b.left) - (dock === "right" ? rb.right : rb.left);
+      const dy = ballY - rb.top;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        const fixedX = ballX + dx;
+        const fixedY = ballY + dy;
+        // Apply only when the correction lands back INSIDE the intended
+        // bounds: zoom/transform push the ball out and the fix pulls it back.
+        // Arbitrary stub rects would otherwise corrupt test geometry.
+        if (fixedX >= b.left - 0.5 && fixedX <= b.right - SZ + 0.5) {
+          ballX = fixedX;
+          ballY = fixedY;
+          btn.style.left = Math.round(ballX) + "px";
+          btn.style.top = Math.round(ballY) + "px";
+          const now = Date.now();
+          if (now - lastHealLog > 5000) {
+            lastHealLog = now;
+            console.warn("[xlt] ball self-healed", {
+              intendedLeft: Math.round(fixedX - dx),
+              dx: Math.round(dx),
+              dy: Math.round(dy),
+              innerWidth: window.innerWidth,
+              htmlClientWidth: document.documentElement?.clientWidth,
+              bodyClientWidth: document.body?.clientWidth,
+              htmlZoom: (typeof getComputedStyle === "function" && getComputedStyle(document.documentElement)?.zoom) || undefined,
+              htmlTransform: (typeof getComputedStyle === "function" && getComputedStyle(document.documentElement)?.transform) || undefined,
+            });
+          }
+        }
+      }
+    }
+
+    const discLeft = ballX + PAD;
+    const discRight = ballX + SZ - PAD;
     rail.classList.toggle("small", small);
     orderRail(flipDown);
     btn.classList.toggle("dock-r", dock === "right");
