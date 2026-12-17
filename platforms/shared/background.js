@@ -20,11 +20,11 @@ ext?.action?.onClicked?.addListener?.(async (tab) => {
   }
 });
 ext?.commands?.onCommand?.addListener?.(async (cmd) => {
-  if (cmd !== "toggle-translate") return;
+  if (cmd !== "toggle-translate" && cmd !== "open-compose") return;
   const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
   if (tab?.id != null) {
     try {
-      await ext.tabs.sendMessage(tab.id, { type: "xlt:toggle" });
+      await ext.tabs.sendMessage(tab.id, cmd === "open-compose" ? { type: "xlt:compose" } : { type: "xlt:toggle" });
     } catch {
       /* same as above */
     }

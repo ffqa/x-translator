@@ -182,5 +182,12 @@ closeCompose();
 ok(body.children.length === 0, "close tears the panel down");
 openCompose();
 ok(body.children[0].querySelector("textarea").value === "Hello world again.", "draft restored after an accidental ×");
+// header drag moves the panel inside the viewport (no persistence by design)
+const headEl = body.children[0].querySelector(".head");
+headEl.fire("pointerdown", { clientX: 800, clientY: 100, pointerId: 1 });
+headEl.fire("pointermove", { clientX: 300, clientY: 200, pointerId: 1 });
+const dragged = body.children[0].querySelector(".cmp");
+ok(dragged.style.left === "4px" && dragged.style.top === "100px", `drag clamps into view (${dragged.style.left}, ${dragged.style.top})`);
+headEl.fire("pointerup", {});
 closeCompose();
 process.exit(failures ? 1 : 0);

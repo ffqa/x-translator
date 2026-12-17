@@ -3,7 +3,7 @@
 // it) with language tabs on top. Default tab = page target (中文 unless changed).
 // First open auto-translates; tab switches hit the background cache, not network.
 import { createShadowHost, shadowStyle, inOwnUi } from "./shadow.js";
-import { pageLang, requestDict, requestTranslate } from "./ext.js";
+import { ext, pageLang, requestDict, requestTranslate } from "./ext.js";
 import { isSingleWord } from "./dict.js";
 import { engineLabel } from "./engines.js";
 import { loadSettings } from "./settings.js";

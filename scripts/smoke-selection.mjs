@@ -283,4 +283,21 @@ ok(popPanelHost.shadowRoot.querySelector(".panel").style.position === "absolute"
 ok(popPanelHost.shadowRoot.querySelector(".body").textContent.startsWith("T:"), "panel renders the translation");
 fireDoc("mousedown", { composedPath: () => [] }); // page click: popover contract dismisses us
 ok(!popover.children.some((c) => c.id === "xlt-sel-host"), "outside click removes our chrome");
+// default tab follows a global target switch while no panel is open
+const selListeners = new Set();
+globalThis.chrome.storage.onChanged = {
+  addListener: (f) => selListeners.add(f),
+  removeListener: (f) => selListeners.delete(f),
+  _fire: (changes, area) => {
+    for (const f of selListeners) f(changes, area);
+  },
+};
+globalThis.chrome.storage.onChanged._fire({ target: { newValue: "ja" } }, "local");
+selText = "default follows the switch now";
+selAnchor = null;
+fireDoc("mouseup");
+await sleep(250);
+body.children.find((c) => c.id === "xlt-sel-host").shadowRoot.querySelector(".chip").fire("click");
+await sleep(120);
+ok(sent.at(-1).target === "ja", "selection default follows the global target switch");
 process.exit(failures ? 1 : 0);

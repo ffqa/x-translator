@@ -15,7 +15,7 @@ const CSS = [
   "max-height:calc(100vh - 104px);display:flex;flex-direction:column;",
   "background:#111;color:#fff;border-radius:10px;box-shadow:0 6px 22px rgba(0,0,0,.35);",
   "font-family:system-ui,sans-serif;font-size:14px;line-height:1.5}",
-  ".head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 6px}",
+  ".head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 6px;cursor:move;user-select:none}",
   ".head span{font-size:13px;font-weight:600}",
   ".x{background:transparent;color:#999;border:none;font-size:14px;cursor:pointer;padding:0 4px}",
   ".cmp textarea{box-sizing:border-box;width:calc(100% - 24px);margin:0 12px;min-height:120px;",
@@ -98,6 +98,31 @@ function mount(anchor) {
   x.addEventListener("click", teardown);
   head.appendChild(title);
   head.appendChild(x);
+  // Drag by the header: no persistence — the next open re-anchors beside the
+  // ball column, which is the position that can never cover anything.
+  let dragOff = null;
+  head.addEventListener("pointerdown", (e) => {
+    if (e.target === x || !Number.isFinite(e.clientX)) return;
+    const r = panel.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+    dragOff = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    try {
+      panel.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* test stub */
+    }
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (!dragOff || !Number.isFinite(e.clientX)) return;
+    panel.style.left = Math.round(Math.max(4, Math.min(window.innerWidth - 60, e.clientX - dragOff.dx))) + "px";
+    panel.style.top = Math.round(Math.max(4, Math.min(window.innerHeight - 60, e.clientY - dragOff.dy))) + "px";
+    panel.style.right = "";
+  });
+  head.addEventListener("pointerup", () => {
+    dragOff = null;
+  });
+  head.addEventListener("pointercancel", () => {
+    dragOff = null;
+  });
   ta = document.createElement("textarea");
   ta.placeholder = t("composePlaceholder");
   ta.value = draft;
