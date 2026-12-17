@@ -125,13 +125,31 @@ export function mountFloating(opts) {
   // At the edge the ball stays a full circle (flattening it read as a rounded
   // rectangle, not a ball) — just flush against the border.
   // Rail + panel stack in the same column and flip above/below by room.
-  // Layout width minus a classic scrollbar (overlay scrollbars report 0):
-  // a right-docked ball at window.innerWidth sits UNDER the page scrollbar
-  // and gets clipped, so every horizontal placement uses this.
+  // Layout width minus whatever scrollbar actually narrows the page. The
+  // scrollbar can live on <html> OR on <body> (html,body{height:100%}
+  // body{overflow-y:auto} is a common pattern) — documentElement.clientWidth
+  // alone misses the body one, so take the tightest of both plus a probe that
+  // measures the document's classic scrollbar width directly.
+  let scrollW = 0;
+  function measureScrollW() {
+    try {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;top:-999px;left:-999px;width:100px;height:100px;overflow:scroll;visibility:hidden";
+      (document.body || document.documentElement)?.appendChild?.(probe);
+      const w = (probe.offsetWidth || 0) - (probe.clientWidth || 0);
+      scrollW = Number.isFinite(w) && w > 0 ? w : 0;
+      probe.remove();
+    } catch {
+      scrollW = 0;
+    }
+  }
   function viewW() {
-    const cw = document.documentElement?.clientWidth;
-    if (typeof cw !== "number" || cw <= 0) return window.innerWidth;
-    return Math.min(window.innerWidth, cw);
+    let w = window.innerWidth;
+    for (const el of [document.documentElement, document.body]) {
+      const cw = /** @type {any} */ (el)?.clientWidth;
+      if (typeof cw === "number" && cw > 0) w = Math.min(w, cw);
+    }
+    return Math.max(0, Math.min(w, window.innerWidth - scrollW));
   }
   /** Horizontal bounds of what the user can actually see: a classic
    * scrollbar narrows it, and pinch-zoom (visualViewport) can park fixed UI
@@ -622,6 +640,7 @@ export function mountFloating(opts) {
     }
     const onResize = () => {
       ensureOverlayAttached(host);
+      measureScrollW();
       applyPos();
     };
     if (typeof window !== "undefined" && window.addEventListener) {
@@ -630,10 +649,12 @@ export function mountFloating(opts) {
     }
     // Classic scrollbars appear/disappear AFTER load (content grows): the
     // layout width changes with no window resize — a ResizeObserver on <html>
-    // fires on that box change and re-docks the ball.
+    // and <body> (either can be the scroller) fires on that box change and
+    // re-docks the ball.
     if (typeof ResizeObserver === "function" && de?.nodeType === 1) {
       const ro = new ResizeObserver(onResize);
       ro.observe(de);
+      if (bd && bd !== de && bd.nodeType === 1) ro.observe(bd);
       teardown.push(() => ro.disconnect());
     }
     // Pinch-zoom (visualViewport) can park fixed UI outside the visible window.
@@ -649,6 +670,7 @@ export function mountFloating(opts) {
   } catch {
     /* no DOM events available (tests, exotic frames) */
   }
+  measureScrollW();
   applyAll();
   void refresh();
   return {
