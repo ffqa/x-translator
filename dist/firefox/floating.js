@@ -131,32 +131,23 @@ export function mountFloating(opts) {
   // alone misses the body one, so take the tightest of both plus a probe that
   // measures the document's classic scrollbar width directly.
   let lastHealLog = 0;
-  let scrollW = 0;
-  function measureScrollW() {
-    try {
-      const probe = document.createElement("div");
-      probe.style.cssText = "position:absolute;top:-999px;left:-999px;width:100px;height:100px;overflow:scroll;visibility:hidden";
-      (document.body || document.documentElement)?.appendChild?.(probe);
-      const w = (probe.offsetWidth || 0) - (probe.clientWidth || 0);
-      probe.remove();
-      // Only count it while a scrollbar is actually shown: a short page with
-      // none would otherwise keep the ball 15px inside the edge forever.
-      const sc = document.scrollingElement || document.documentElement;
-      const shown =
-        (sc && sc.scrollHeight > sc.clientHeight + 1) ||
-        (document.body && document.body.scrollHeight > document.body.clientHeight + 1);
-      scrollW = shown && Number.isFinite(w) && w > 0 ? w : 0;
-    } catch {
-      scrollW = 0;
-    }
-  }
+  // Layout width = what fixed positioning should respect: the VIEWPORT
+  // (innerWidth) narrowed by the scrollbar the DOCUMENT has
+  // (documentElement.clientWidth). A constrained body (body{max-width}) must
+  // NOT pull the ball into the page — the ball docks at the screen edge.
+  // Exception: the body-scroller pattern (html,body{height:100%}
+  // body{overflow-y:auto}; Chromium narrows documentElement anyway, Firefox
+  // does not) — when the body actually scrolls, its clientWidth is the truth.
   function viewW() {
     let w = window.innerWidth;
-    for (const el of [document.documentElement, document.body]) {
-      const cw = /** @type {any} */ (el)?.clientWidth;
-      if (typeof cw === "number" && cw > 0) w = Math.min(w, cw);
+    const de = document.documentElement?.clientWidth;
+    if (typeof de === "number" && de > 0) w = Math.min(w, de);
+    const bd = document.body;
+    if (bd && bd.scrollHeight > bd.clientHeight + 1) {
+      const bcw = bd.clientWidth;
+      if (typeof bcw === "number" && bcw > 0) w = Math.min(w, bcw);
     }
-    return Math.max(0, Math.min(w, window.innerWidth - scrollW));
+    return Math.max(0, w);
   }
   /** Horizontal bounds of what the user can actually see: a classic
    * scrollbar narrows it, and pinch-zoom (visualViewport) can park fixed UI
@@ -684,7 +675,6 @@ export function mountFloating(opts) {
     }
     const onResize = () => {
       ensureOverlayAttached(host);
-      measureScrollW();
       applyPos();
     };
     if (typeof window !== "undefined" && window.addEventListener) {
@@ -714,7 +704,6 @@ export function mountFloating(opts) {
   } catch {
     /* no DOM events available (tests, exotic frames) */
   }
-  measureScrollW();
   applyAll();
   void refresh();
   return {
