@@ -173,7 +173,7 @@ export function mountFloating(opts) {
   function applyPos() {
     const small = !!pref.small;
     const ICON = small ? 22 : 30;
-    const RAIL_H = 3 * ICON + 2 * (small ? 4 : 6);
+    const RAIL_H = 4 * ICON + 3 * (small ? 4 : 6);
     const SZ = small ? BALL.small.size : BALL.normal.size; // plate diameter
     const PAD = (SZ - (small ? BALL.small.discR : BALL.normal.discR) * 2) / 2;
     const b = bounds();
@@ -656,7 +656,7 @@ export function mountFloating(opts) {
     if (!moved) return;
     const SZ = pref.small ? BALL.small.size : BALL.normal.size;
     const ICON = pref.small ? 22 : 30;
-    const RAIL_H = 3 * ICON + 2 * (pref.small ? 4 : 6);
+    const RAIL_H = 4 * ICON + 3 * (pref.small ? 4 : 6);
     const db = bounds();
     btn.style.left = Math.max(db.left, Math.min(db.right - SZ, origLeft + e.clientX - downX)) + "px";
     btn.style.top = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight) + "px";
@@ -669,7 +669,7 @@ export function mountFloating(opts) {
     if (moved) {
       const SZ = pref.small ? BALL.small.size : BALL.normal.size;
       const ICON = pref.small ? 22 : 30;
-      const RAIL_H = 3 * ICON + 2 * (pref.small ? 4 : 6);
+      const RAIL_H = 4 * ICON + 3 * (pref.small ? 4 : 6);
       const eb = bounds();
       let x = Math.max(eb.left, Math.min(eb.right - SZ, origLeft + e.clientX - downX));
       const y = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight);
