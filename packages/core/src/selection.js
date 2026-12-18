@@ -3,6 +3,7 @@
 // it) with language tabs on top. Default tab = page target (中文 unless changed).
 // First open auto-translates; tab switches hit the background cache, not network.
 import { createShadowHost, shadowStyle, inOwnUi } from "./shadow.js";
+import { avoidBall } from "./floating.js";
 import { ext, pageLang, requestDict, requestTranslate } from "./ext.js";
 import { isSingleWord } from "./dict.js";
 import { engineLabel } from "./engines.js";
@@ -122,7 +123,9 @@ function place(node, rect) {
   node.style.top = Math.max(pad, top) + "px";
   // Full text, no scrollbar — unless it would leave the viewport.
   node.style.maxHeight = Math.max(120, window.innerHeight - top - 12) + "px";
+  avoidBall(node); // THE rule: a panel never sits over the ball
 }
+
 function setBusy() {
   const b = shell?.root.querySelector(".body");
   if (b) b.textContent = t("translating");

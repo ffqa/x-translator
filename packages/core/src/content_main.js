@@ -5,7 +5,7 @@
 // Display contract (bilingual, immersive-style): each translated paragraph is
 // injected DIRECTLY BELOW its original (renderer.renderBilingual), never in a
 // separate panel — paragraph-to-paragraph comparison is the whole point.
-import { walkParagraphs, walkBlocks, hasForeign, dominantScript, renderBilingual, clearTranslations, openCompose } from "./index.js";
+import { walkParagraphs, walkBlocks, hasForeign, dominantScript, renderBilingual, clearTranslations } from "./index.js";
 import { mountFloating } from "./floating.js";
 import { toast } from "./toast.js";
 import { setUiLang, t } from "./i18n.js";
@@ -214,7 +214,7 @@ globalThis.browser?.runtime?.onMessage?.addListener?.(msgToggle);
 /** @param {{ type?: string, scope?: string }} msg */
 function msgToggle(msg) {
   if (msg?.type === "xlt:compose") {
-    openCompose(); // popup entry: default placement (ball anchor unknown there)
+    fab?.openComposeBeside?.(); // popup entry: anchored beside the ball
     return;
   }
   if (msg?.type !== "xlt:toggle") return;

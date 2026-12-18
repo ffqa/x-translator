@@ -6,6 +6,7 @@
 // Single-line <input> is deliberately skipped: translating a search box etc.
 // is noise; big text is where translation is actually needed.
 import { createShadowHost, shadowStyle } from "./shadow.js";
+import { avoidBall } from "./floating.js";
 import { pageLang, requestTranslate } from "./ext.js";
 import { engineLabel } from "./engines.js";
 import { loadSettings } from "./settings.js";
@@ -278,6 +279,7 @@ function placeCard(card, el) {
   const top = below + cardH <= window.innerHeight - 8 ? below : Math.max(8, r.top - cardH - 8);
   card.style.left = left + "px";
   card.style.top = top + "px";
+  avoidBall(card); // THE rule: a panel never sits over the ball
 }
 
 export function watchInputs() {

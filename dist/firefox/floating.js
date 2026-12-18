@@ -52,6 +52,12 @@ const CSS = [
   ".m-foot{display:block;width:100%;margin-top:8px;padding:7px 0;background:none;border:none;",
   "border-top:1px solid #eee;color:#0284c7;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}"
 ].join("");
+// The live ball, for every panel placement to avoid (THE never-cover rule).
+let ballState = { rect: () => null, dock: () => "right" };
+/** THE never-cover-the-ball guard, callable from any panel module. */
+export function avoidBall(el) {
+  if (typeof avoidBallInner === "function") avoidBallInner(el);
+}
 /** @returns {{ unmount: () => void, error: (msg: string) => void, refresh: () => void }} */
 function noopApi() {
   return { unmount: () => {}, error: () => {}, refresh: () => {} };
@@ -290,6 +296,30 @@ export function mountFloating(opts) {
    * fitPanel only trims the last 4px.
    * @param {HTMLButtonElement} [at]
    */
+  /** THE rule: a panel may never sit over the ball. Slides it to the page
+   * side of the ball column; when there is no horizontal room, slides it
+   * vertically clear of the ball's band. @param {HTMLElement} el */
+  /** @param {HTMLElement} el */
+  function avoidBallInner(el) {
+    const r = ballState.rect();
+    if (!r || !r.width) return; // ball hidden/unmeasurable: nothing to avoid
+    const p = el.getBoundingClientRect?.();
+    if (!p || !p.width || !p.height) return;
+    const overlap =
+      p.left < r.right + 4 && p.right > r.left - 4 && p.top < r.bottom + 4 && p.bottom > r.top - 4;
+    if (!overlap) return;
+    const M = 4;
+    const dockRight = ballState.dock() === "right";
+    const side = dockRight ? r.left - 8 - p.width : r.right + 8;
+    if (side >= M && side + p.width <= window.innerWidth - M) {
+      el.style.left = Math.round(side) + "px";
+      el.style.right = "";
+      return;
+    }
+    const above = r.top - M - p.height;
+    const below = r.bottom + M;
+    el.style.top = Math.round(above >= M ? above : Math.min(below, Math.max(M, window.innerHeight - M - p.height))) + "px";
+  }
   function placePanel(at) {
     const M = 4;
     const GAP = 8;
@@ -324,8 +354,10 @@ export function mountFloating(opts) {
     if (top < M) top = M;
     panel.style.top = Math.round(top) + "px";
     panel.style.bottom = "auto";
+    avoidBall(panel);
     fitPanel();
   }
+
   // After content renders, pull the panel back on-screen: measure the real
   // box (CSS transform only shifts it) and clamp against the viewport.
   function fitPanel() {
@@ -539,21 +571,24 @@ export function mountFloating(opts) {
   }
   const railGlobal = railBtn("◎", t("transSettings"), (b) => openPanel("global", b));
   const railBall = railBtn("☰", t("ballSettings"), (b) => openPanel("ball", b));
-  const railCompose = railBtn("✎", t("compose"), (b) => {
+  const railCompose = railBtn("✎", t("compose"), () => {
     hideAll();
     reopenBlocked = true;
-    // Fly out to the PAGE side of the BALL column (the rail icons sit inside
-    // that column, so the icon box alone would still overlap the ball).
-    const icon = typeof b.getBoundingClientRect === "function" ? b.getBoundingClientRect() : null;
-    const ball = btn.getBoundingClientRect?.() ?? icon;
-    if (ball && ball.width) {
-      const w = 440;
-      const left = dock === "right" ? ball.left - 8 - w : ball.right + 8;
-      openCompose({ left, top: (icon ?? ball).top });
-    } else {
-      openCompose();
-    }
+    openComposeBeside(); // beside the ball, guarded by avoidBall
   });
+  /** Rail button AND popup entry both use this: the popup knows nothing
+   * about the ball's position, so the anchor + never-cover guard live here.
+   * @returns {{ unmount: () => void, error: (msg: string) => void, refresh: () => void }} */
+  function openComposeBeside() {
+    const r = btn.getBoundingClientRect?.();
+    const anchor =
+      r && r.width
+        ? { left: dock === "right" ? r.left - 8 - 440 : r.right + 8, top: r.top }
+        : undefined;
+    openCompose(anchor);
+    const cmp = document.getElementById("xlt-compose-host")?.shadowRoot?.querySelector(".cmp");
+    if (cmp) avoidBall(cmp);
+  }
 
   const railClose = railBtn(
     "×",
@@ -655,6 +690,10 @@ export function mountFloating(opts) {
     opts.onToggle();
     sync();
   });
+  ballState = {
+    rect: () => btn.getBoundingClientRect?.() ?? null,
+    dock: () => dock,
+  };
   // A transform/filter on <html>/<body> (drawers, modals, page transitions)
   // re-anchors every fixed child to that element. Re-place when the page's
   // root attributes change, so the ball returns to the edge immediately.
@@ -724,5 +763,6 @@ export function mountFloating(opts) {
       if (t && typeof t.unref === "function") t.unref();
     },
     refresh: () => void refresh(),
+    openComposeBeside,
   };
 }
