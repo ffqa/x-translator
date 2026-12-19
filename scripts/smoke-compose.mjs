@@ -123,6 +123,7 @@ function ok(cond, name) {
 }
 
 openCompose();
+await sleep(1000);
 ok(body.children.length === 1, "compose panel mounts into its own host");
 const panel = body.children[0].querySelector(".cmp");
 ok(!!panel && !!panel.querySelector("textarea"), "panel has the draft textarea");
@@ -168,6 +169,31 @@ closeCompose();
 openCompose(); // no anchor: default CSS position (right/top), nothing over the ball
 ok(!body.children[0].querySelector(".cmp").style.left, "unanchored open keeps the CSS default position");
 ok(body.children[0].querySelector("textarea").value === "Hello world again.", "draft text survives close/reopen");
+// language tabs: pin the draft's language, global switch stops overriding
+const tabs2 = body.children[0].querySelectorAll(".tab");
+ok(tabs2.length === 7, "compose panel has the seven language tabs");
+const jaTab = tabs2.find((t) => t.dataset.code === "ja");
+jaTab.fire("click");
+await sleep(150);
+ok(sent.at(-1).target === "ja", "tab click retranslates the draft in Japanese");
+ok(jaTab.classList.contains("active"), "active tab follows the pin");
+const sentBeforePin = sent.length;
+globalThis.chrome.storage.onChanged._fire({ target: { newValue: "fr" } }, "local");
+await sleep(150);
+ok(sent.length === sentBeforePin, "a pinned draft ignores the global target switch");
+ta.value = "one more line to translate";
+ta.fire("input");
+await sleep(1100);
+ok(sent.at(-1).target === "ja", "new paragraphs keep the pinned language");
+// close resets the pin: reopen follows the global target again
+closeCompose();
+openCompose();
+await sleep(1000);
+await sleep(50);
+ok(sent.at(-1).target === "fr" || sent.at(-1).target === "zh-CN", "reopen follows the global target");
+const tabs3 = body.children[0].querySelectorAll(".tab");
+const frTab2 = tabs3.find((t) => t.dataset.code === "fr");
+ok(!!frTab2?.classList.contains("active"), "default active tab is the global target again");
 
 // global target switch while open → retranslate the draft (stub listener)
 const sentBeforeSwitch = sent.length;
@@ -181,6 +207,7 @@ ok(sent.length === sentBeforeSwitch + 1 && sent.at(-1).target === "ja", "target 
 closeCompose();
 ok(body.children.length === 0, "close tears the panel down");
 openCompose();
+await sleep(1000);
 ok(body.children[0].querySelector("textarea").value === "Hello world again.", "draft restored after an accidental ×");
 // header drag moves the panel inside the viewport (no persistence by design)
 const headEl = body.children[0].querySelector(".head");

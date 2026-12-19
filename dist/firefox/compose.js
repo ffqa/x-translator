@@ -8,6 +8,7 @@ import { createShadowHost, shadowStyle } from "./shadow.js";
 import { ext, pageLang, requestTranslate } from "./ext.js";
 import { loadSettings } from "./settings.js";
 import { t } from "./i18n.js";
+import { LANGS } from "./langs.js";
 
 const HOST_ID = "xlt-compose-host";
 const CSS = [
@@ -22,6 +23,10 @@ const CSS = [
   "resize:vertical;background:#1b2029;color:#fff;border:1px solid #333;border-radius:8px;",
   "padding:8px 10px;font:inherit;line-height:1.5}",
   ".cmp textarea:focus{outline:none;border-color:#0ea5e9}",
+  ".tabs{display:flex;gap:3px;padding:0 12px 6px;flex-wrap:nowrap}",
+  ".tab{background:transparent;color:#999;border:none;border-radius:6px;padding:3px 7px;",
+  "font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}",
+  ".tab.active{background:#0ea5e9;color:#fff}",
   ".out{flex:1;overflow:auto;padding:10px 12px 4px;white-space:pre-wrap;word-break:break-word}",
   ".para{margin:0 0 10px}",
   ".para:last-child{margin-bottom:2px}",
@@ -43,6 +48,9 @@ let draft = ""; // survives close/reopen (accidental × must not eat the text)
 /** para → translation for the current pass's target (cleared on target change) */
 const done = new Map();
 let doneTarget = "";
+/** Panel-local target: null = follow the global setting; a tab click pins it
+ * for this draft (the global switch no longer overrides it). */
+let composeLang = null;
 /** @type {((changes: any, area: string) => void) | null} */
 let onChange = null;
 
@@ -74,6 +82,7 @@ function teardown() {
   onChange = null;
   done.clear(); // background cache still absorbs repeats on the next pass
   doneTarget = "";
+  composeLang = null;
 }
 
 /** @param {{left?: number, top?: number}} [anchor] */
@@ -130,11 +139,35 @@ function mount(anchor) {
     draft = ta.value || "";
     schedule();
   });
+  // Language tabs — same seven as the selection panel. A click pins the
+  // draft's language (global switches stop overriding); close resets the pin.
+  const tabs = document.createElement("div");
+  tabs.className = "tabs";
+  for (const [code, label, short] of LANGS) {
+    const b = document.createElement("button");
+    b.className = "tab";
+    b.textContent = short ?? label;
+    b.title = label;
+    b.dataset.code = code;
+    b.addEventListener("click", () => {
+      if (composeLang === code) return;
+      composeLang = code;
+      done.clear();
+      doneTarget = "";
+      for (const t of shell?.root.querySelectorAll(".tab") ?? []) {
+        if (t.dataset.code === code) t.classList.add("active");
+        else t.classList.remove("active");
+      }
+      if (paras().length) void translate();
+    });
+    tabs.appendChild(b);
+  }
   // Global target switched while the panel is open → retranslate the draft.
   onChange = (changes, area) => {
     if (area !== "local" || !changes?.target || !shell) return;
     const next = changes.target.newValue;
     if (typeof next !== "string" || next === doneTarget) return;
+    if (composeLang) return; // the draft's language is pinned by a tab click
     done.clear();
     doneTarget = "";
     if (paras().length) void translate();
@@ -161,6 +194,7 @@ function mount(anchor) {
   });
   row.appendChild(copy);
   panel.appendChild(head);
+  panel.appendChild(tabs);
   panel.appendChild(ta);
   panel.appendChild(out);
   panel.appendChild(status);
@@ -175,6 +209,16 @@ function mount(anchor) {
     panel.style.right = "";
   }
   ta.focus();
+  // Mark the effective default tab once settings are in (composeLang pin, else global)
+  loadSettings()
+    .then((s) => {
+      const eff = composeLang || s.target || "zh-CN";
+      for (const t of shell?.root.querySelectorAll(".tab") ?? []) {
+        if (t.dataset.code === eff) t.classList.add("active");
+        else t.classList.remove("active");
+      }
+    })
+    .catch(() => {});
   if (draft.trim()) schedule(); // restore the last draft's translation
 }
 
@@ -191,7 +235,8 @@ function paras() {
 async function translate() {
   if (!shell || !ta) return;
   const list = paras();
-  const target = await loadSettings().then((s) => s.target || "zh-CN").catch(() => "zh-CN");
+  const global_ = await loadSettings().then((s) => s.target || "zh-CN").catch(() => "zh-CN");
+  const target = composeLang || global_;
   if (target !== doneTarget) {
     done.clear();
     doneTarget = target;
