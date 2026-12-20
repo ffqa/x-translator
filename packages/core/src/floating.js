@@ -633,6 +633,7 @@ export function mountFloating(opts) {
   let origLeft = 0;
   let origTop = 0;
   let moved = false;
+  let dragBounds = null; // cached once per drag: pointermove must not force layout
   btn.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     moved = false;
@@ -642,6 +643,7 @@ export function mountFloating(opts) {
     const r = btn.getBoundingClientRect?.();
     origLeft = r?.left ?? 0;
     origTop = r?.top ?? 0;
+    dragBounds = bounds();
     btn.classList.add("drag");
     hideAll();
     try {
@@ -657,7 +659,7 @@ export function mountFloating(opts) {
     const SZ = pref.small ? BALL.small.size : BALL.normal.size;
     const ICON = pref.small ? 22 : 30;
     const RAIL_H = 4 * ICON + 3 * (pref.small ? 4 : 6);
-    const db = bounds();
+    const db = dragBounds ?? bounds();
     btn.style.left = Math.max(db.left, Math.min(db.right - SZ, origLeft + e.clientX - downX)) + "px";
     btn.style.top = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight) + "px";
     btn.style.right = "";
@@ -666,11 +668,12 @@ export function mountFloating(opts) {
   const endDrag = (e) => {
     if (!btn.classList.contains("drag")) return;
     btn.classList.remove("drag");
+    dragBounds = null;
     if (moved) {
       const SZ = pref.small ? BALL.small.size : BALL.normal.size;
       const ICON = pref.small ? 22 : 30;
       const RAIL_H = 4 * ICON + 3 * (pref.small ? 4 : 6);
-      const eb = bounds();
+      const eb = dragBounds ?? bounds();
       let x = Math.max(eb.left, Math.min(eb.right - SZ, origLeft + e.clientX - downX));
       const y = clampBallY(origTop + e.clientY - downY, SZ, RAIL_H, window.innerHeight);
       // snap: ball lives ONLY on the left/right edge, never mid-air
