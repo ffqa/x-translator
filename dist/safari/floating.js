@@ -755,12 +755,12 @@ export function mountFloating(opts) {
       // red background + message in title; the globe stays put
       btn.classList.add("err");
       btn.title = m;
-      const t = setTimeout(() => {
+      const tid = setTimeout(() => {
         btn.classList.remove("err");
         btn.title = t("translateHint");
         sync();
       }, 4000);
-      if (t && typeof t.unref === "function") t.unref();
+      if (tid && typeof tid.unref === "function") tid.unref();
     },
     refresh: () => void refresh(),
     openComposeBeside,

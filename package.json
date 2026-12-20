@@ -15,5 +15,5 @@
     "icons": "node scripts/icons.mjs",
     "fab-preview": "node scripts/fab-preview.mjs"
   },
-  "version": "0.2.8"
+  "version": "0.2.9"
 }
