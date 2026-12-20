@@ -244,7 +244,9 @@ async function translate() {
   for (const k of [...done.keys()]) {
     if (!list.includes(k)) done.delete(k); // dropped from the draft
   }
-  const pending = list.filter((p) => !done.has(p) || !done.get(p));
+  // done.has only: an engine returning an empty string is a COMPLETED pass,
+  // not a failure — the old !done.get() check re-sent it every 800ms forever.
+  const pending = list.filter((p) => !done.has(p));
   const gen = ++pass;
   if (pending.length) {
     if (status) status.textContent = t("translating");
