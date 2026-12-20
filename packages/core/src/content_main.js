@@ -23,6 +23,19 @@ let observer = null;
 let watchTimer = 0;
 /** Translate paragraphs that appear later: SPA routes, infinite scroll,
  * virtualized feeds (X, Reddit). Debounced; capped per pass; stops with the run. */
+/** resolveScopeRoot re-scans the document; cache it per scope so the live
+ * re-walk (every 600ms on a busy feed) does not re-run the largest-text scan. */
+let rootCache = { scope: "", root: null };
+function scopeRoot() {
+  if (rootCache.scope !== scope) {
+    try {
+      rootCache = { scope, root: resolveScopeRoot(scope) };
+    } catch {
+      return null;
+    }
+  }
+  return rootCache.root;
+}
 function watchNew(gen) {
   stopWatch();
   if (typeof MutationObserver !== "function") return;
@@ -55,7 +68,7 @@ async function translateNew(gen) {
   if (!on || gen !== runGen) return;
   let els;
   try {
-    els = walkParagraphs(resolveScopeRoot(scope));
+    els = walkParagraphs(scopeRoot() ?? document.body);
   } catch {
     return;
   }
@@ -64,11 +77,11 @@ async function translateNew(gen) {
   for (let i = 0; i < els.length; i += 10) {
     if (!on || gen !== runGen) return;
     const batch = els.slice(i, i + 10);
-    const texts = batch.map((el) => (el.textContent || "").trim());
+    const texts = batch.map((b) => b.text);
     try {
       const { texts: out } = await requestTranslate(texts, undefined, pageLang());
       if (!on || gen !== runGen) return;
-      batch.forEach((el, k) => renderBilingual(el, out[k] ?? ""));
+      batch.forEach((b, k) => renderBilingual(b.el, out[k] ?? ""));
     } catch {
       return; // background loads stay quiet: no toast spam
     }
@@ -100,7 +113,7 @@ async function enable() {
   }
   let blocks = [];
   try {
-    blocks = walkBlocks(resolveScopeRoot(scope));
+    blocks = walkBlocks(scopeRoot() ?? document.body);
   } catch {
     on = false;
     return;
@@ -111,14 +124,14 @@ async function enable() {
     toast(t("noContent"), "err");
     return;
   }
-  const sample = blocks.slice(0, 24).map((el) => el.textContent || "").join(" ").slice(0, 1200);
+  const sample = blocks.slice(0, 24).map((b) => b.text).join(" ").slice(0, 1200);
   if (dominantScript(sample) === targetScript(target)) {
     on = false;
     fab?.error(t("alreadyTarget"));
     toast(t("alreadyTarget"), "info", 2000);
     return;
   }
-  const els = blocks.filter((el) => hasForeign(el.textContent || ""));
+  const els = blocks.filter((b) => hasForeign(b.text));
   if (!els.length) {
     on = false;
     fab?.error(t("noContent"));
@@ -133,13 +146,13 @@ async function enable() {
   for (let i = 0; i < els.length; i += 10) {
     if (!on || gen !== runGen) break;
     const batch = els.slice(i, i + 10);
-    const texts = batch.map((el) => (el.textContent || "").trim());
+    const texts = batch.map((b) => b.text);
     try {
       const { texts: out, engine } = await requestTranslate(texts, undefined, pageLang());
       // A toggle-off/on cycle in mid-flight retires this loop: the newer run
       // owns the DOM, so rendering here would stack twins under each paragraph.
       if (!on || gen !== runGen) break;
-      batch.forEach((el, k) => renderBilingual(el, out[k] ?? ""));
+      batch.forEach((b, k) => renderBilingual(b.el, out[k] ?? ""));
       done += batch.length;
       lastEngine = engine; // receipt written ONCE after the loop
     } catch (e) {

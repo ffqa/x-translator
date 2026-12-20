@@ -206,17 +206,17 @@ tweetLy.appendChild(tweetInner);
 root.appendChild(timeline);
 timeline.appendChild(tweetLy);
 const divFound = walkParagraphs(root);
-ok(divFound.includes(tweetText), "walker collects a div-typed post body (X/Reddit shape)");
-ok(!divFound.includes(tweetLy), "walker does not also collect the wrapping div");
-ok(new Set(divFound).size === divFound.length, "no candidate appears twice");
+ok(divFound.some((b) => b.el === tweetText), "walker collects a div-typed post body (X/Reddit shape)");
+ok(!divFound.some((b) => b.el === tweetLy), "walker does not also collect the wrapping div");
+ok(new Set(divFound.map((b) => b.el)).size === divFound.length, "no candidate appears twice");
 renderBilingual(tweetText, "译文");
-ok(!walkParagraphs(root).includes(tweetText), "translated div body is not re-walked");
+ok(!walkParagraphs(root).some((b) => b.el === tweetText), "translated div body is not re-walked");
 // 8. virtualized feeds recycle nodes: same element, new text — the done
 // marker must not skip it forever
 tweetText.textContent = "A recycled post with entirely different wording now";
-ok(walkParagraphs(root).includes(tweetText), "recycled node with new text is re-walked");
+ok(walkParagraphs(root).some((b) => b.el === tweetText), "recycled node with new text is re-walked");
 renderBilingual(tweetText, "新译文");
-ok(!walkParagraphs(root).includes(tweetText), "re-rendered recycled node is skipped again");
+ok(!walkParagraphs(root).some((b) => b.el === tweetText), "re-rendered recycled node is skipped again");
 // 9. hidden / a11y-only text is never translated (X keeps an sr-only twin)
 const srOnly = makeEl("DIV", "screen reader twin of the tweet body text");
 srOnly.getClientRects = () => [];
@@ -246,8 +246,8 @@ ok(
 );
 const zhBlock = makeEl("DIV", "这是一段足够长的纯中文段落用来测试取样逻辑");
 root.appendChild(zhBlock);
-ok(walkBlocks(root).includes(zhBlock), "walkBlocks keeps a Chinese-only block");
-ok(!walkParagraphs(root).includes(zhBlock), "walkParagraphs still only takes foreign text");
+ok(walkBlocks(root).some((b) => b.el === zhBlock), "walkBlocks keeps a Chinese-only block");
+ok(!walkParagraphs(root).some((b) => b.el === zhBlock), "walkParagraphs still only takes foreign text");
 // 11. structure-safe placement: the block is a CHILD of the paragraph —
 // sibling insertion into a grid/table container tears the layout apart
 // (Reddit cards, host tables)

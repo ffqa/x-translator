@@ -77,14 +77,14 @@ export function walkBlocks(root = document) {
     const text = sourceText(el);
     if (text.length < 20) continue;
 
-    out.push(el);
+    out.push({ el, text });
   }
   return out;
 }
 /** Text blocks that actually need translating (foreign text only).
  * @param {ParentNode} [root] @returns {HTMLElement[]} */
 export function walkParagraphs(root = document) {
-  return walkBlocks(root).filter((el) => hasForeign(sourceText(el)));
+  return walkBlocks(root).filter((b) => hasForeign(b.text));
 }
 /** @param {string} tag */
 export function isSkippable(tag) {
