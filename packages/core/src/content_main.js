@@ -141,9 +141,7 @@ async function enable() {
       if (!on || gen !== runGen) break;
       batch.forEach((el, k) => renderBilingual(el, out[k] ?? ""));
       done += batch.length;
-      lastEngine = engine;
-      // last-run receipt: options page shows which engine actually ran
-      storageSet({ "xlt.last": { engine, ms: Date.now() - t0, at: Date.now(), n: done } }).catch(() => {});
+      lastEngine = engine; // receipt written ONCE after the loop
     } catch (e) {
       lastErr = e instanceof Error ? e.message : String(e);
       break;
@@ -157,6 +155,8 @@ async function enable() {
     fab?.error(lastErr || "translate failed");
     toast(t("failed") + (lastErr || "translate failed"), "err");
   } else {
+    // last-run receipt: options page shows which engine actually ran
+    storageSet({ "xlt.last": { engine: lastEngine, ms: Date.now() - t0, at: Date.now(), n: done } }).catch(() => {});
     toast(t("doneN", done, engineLabel(lastEngine)), "ok");
     watchNew(gen); // keep translating what the feed loads next
   }
