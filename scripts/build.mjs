@@ -20,9 +20,11 @@ async function buildOne(plat) {
   const dist = join(ROOT, "dist", plat);
   await rm(dist, { recursive: true, force: true });
   await mkdir(join(dist, "icons"), { recursive: true });
-  // every core module ships flat (popup imports settings/ext directly);
-  // content_main.js is the only core file consumed as a bundle, not copied raw
-  for (const f of (await readdir(CORE)).filter((f) => f.endsWith(".js") && f !== "content_main.js"))
+  // Only the modules the flat entries (popup/options) import ship raw;
+  // everything else lives inside the content_main/background bundles. Shipping
+  // all 20 core modules flat was 96KB/platform of unreferenced files.
+  const FLAT_CORE = new Set(["ext.js", "settings.js", "engines.js", "i18n.js", "langs.js"]);
+  for (const f of (await readdir(CORE)).filter((f) => f.endsWith(".js") && FLAT_CORE.has(f)))
     await cp(join(CORE, f), join(dist, f));
   for (const f of COPY_FILES) await cp(join(SHARED, f), join(dist, f));
   for (const e of BUNDLE_ENTRIES) {
@@ -46,6 +48,15 @@ async function buildOne(plat) {
     ];
     for (const f of files.sort()) h.update(await readFile(f));
     buildId = "h" + h.digest("hex").slice(0, 8);
+  }
+  // Guard: every module a shipped flat entry imports must exist in dist, or
+  // the popup/options page dies at load. Fails the build instead.
+  for (const entry of ["popup.js", "options.js"]) {
+    const code = await readFile(join(dist, entry), "utf8");
+    for (const m of code.matchAll(/from "\.\/([a-z]+\.js)"/g)) {
+      const dep = m[1];
+      await stat(join(dist, dep)); // throws → build fails → visible
+    }
   }
   const man0 = JSON.parse(await readFile(join(src, "manifest.json"), "utf8"));
   const stamp = { version: man0.version, build: buildId, builtAt: new Date().toISOString() };
