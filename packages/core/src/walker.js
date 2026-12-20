@@ -20,7 +20,6 @@ const CONTAINER = new Set([
   "FIELDSET", "DETAILS", "FIGURE", "PRE", "HR",
   "TEXTAREA", "INPUT", "SELECT", "BUTTON",
 ]);
-const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT"]);
 const DONE = "data-xlt-done";
 /** @param {string} text */
 export function hasForeign(text) {
@@ -85,10 +84,6 @@ export function walkBlocks(root = document) {
  * @param {ParentNode} [root] @returns {HTMLElement[]} */
 export function walkParagraphs(root = document) {
   return walkBlocks(root).filter((b) => hasForeign(b.text));
-}
-/** @param {string} tag */
-export function isSkippable(tag) {
-  return SKIP.has(tag);
 }
 /** Dominant script of a text sample — decides whether the CONTENT is already
  * in the target language. The document's `lang` attribute is a weak signal

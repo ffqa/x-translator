@@ -334,7 +334,7 @@ function mountChip(rect) {
   const r = rect ?? { left: 20, top: 20, right: 40, bottom: 40 };
   const CHIP_W = 44;
   if (hostContainer) {
-    placeInside(chip, /** @type {DOMRect} */ (/** @type {unknown} */ (r)), CHIP_W, 30);
+    placeInside(chip, /** @type {DOMRect} */ (/** @type {unknown} */ (r)), CHIP_W);
     return chip;
   }
   chip.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - CHIP_W - 8)) + "px";

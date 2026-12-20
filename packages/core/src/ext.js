@@ -52,17 +52,6 @@ export async function requestDict(word, target) {
  * @param {string} pageFull document.documentElement.lang, e.g. "en-US"
  * @param {string} target settings target, e.g. "zh-CN"
  */
-export function isSameTarget(pageFull, target) {
-  const norm = String(pageFull || "").toLowerCase().replace(/_/g, "-");
-  const t = String(target || "").toLowerCase();
-  if (!norm || !t) return false;
-  if (norm === t) return true;
-  const [pl, pr] = norm.split("-");
-  const [tl, tr] = t.split("-");
-  if (pl !== tl) return false;
-  // only a region-vs-region mismatch is a real conversion (zh-CN → zh-TW)
-  return !pr || !tr || pr === tr;
-}
 /** Page source lang for engines that can't auto-detect (mymemory). */
 export function pageLang() {
   if (typeof document === "undefined") return "";
