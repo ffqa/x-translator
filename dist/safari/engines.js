@@ -5,6 +5,26 @@
 // Order: free first, BYOK fallback. Both throw on failure so the chain can continue.
 // Every request carries a timeout: a hanging gateway / blocked googleapis must
 // fail FAST (visible error) instead of hanging the page with no feedback.
+
+/** Run `fn` over `items` with a small concurrency cap, preserving order.
+ * Free engines are per-text endpoints: serial awaits make a 500-paragraph
+ * page take minutes. 4 lanes keep each endpoint's rate sane while cutting
+ * wall time ~4x; the first failure aborts the whole batch (engine chain
+ * falls over to the next engine with one clear error). */
+const LANES = 4;
+async function pooled(items, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(LANES, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 /**
  * fetch with timeout. Abort maps to a readable error (not DOMException noise).
  * @param {string} url @param {RequestInit} [init] @param {number} [ms]
@@ -86,8 +106,7 @@ function chunkByLen(texts, maxLen = 3000) {
  */
 export async function freeTranslate(texts, target, ms = 12000) {
   if (!texts.length) return [];
-  const out = [];
-  for (const t of texts) {
+  return pooled(texts, async (t) => {
     const p = new URLSearchParams({ client: "gtx", sl: "auto", tl: target, dt: "t", q: t });
     const res = await doFetch("https://translate.googleapis.com/translate_a/single", { method: "POST", body: p }, ms);
     if (!res.ok) throw new Error(`free translate http ${res.status}`);
@@ -109,9 +128,8 @@ export async function freeTranslate(texts, target, ms = 12000) {
     const joined = data[0]
       .map((seg) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
       .join("");
-    out.push(assertSane(joined, "free"));
-  }
-  return out;
+    return assertSane(joined, "free");
+  });
 }
 /**
  * MyMemory (mymemory.translated.net): keyless GET, explicit langpair required
@@ -124,8 +142,7 @@ export async function freeTranslate(texts, target, ms = 12000) {
 export async function freeMyMemoryTranslate(texts, target, src, ms = 12000) {
   if (!texts.length) return [];
   if (!/^[a-z]{2}$/i.test(src || "")) throw new Error("mymemory needs a 2-letter source lang");
-  const out = [];
-  for (const t of texts) {
+  return pooled(texts, async (t) => {
     const p = new URLSearchParams({ q: t, langpair: `${src.toLowerCase()}|${target}` });
     const res = await doFetch("https://api.mymemory.translated.net/get?" + p, undefined, ms);
     if (!res.ok) throw new Error(`mymemory http ${res.status}`);
@@ -136,9 +153,8 @@ export async function freeMyMemoryTranslate(texts, target, src, ms = 12000) {
       throw new Error("mymemory non-JSON");
     }
     if (data?.responseStatus !== 200 || data?.quotaFinished) throw new Error(`mymemory quota/status: ${data?.responseStatus}`);
-    out.push(assertSane(String(data?.responseData?.translatedText ?? ""), "mymemory"));
-  }
-  return out;
+    return assertSane(String(data?.responseData?.translatedText ?? ""), "mymemory");
+  });
 }
 /**
  * BYOK tier: any OpenAI-compatible chat endpoint.

@@ -82,6 +82,9 @@ ok(engineLabel("???") === "???", "unknown engine passes through");
 // ---- free engine parses google shape ----
 const f = await freeTranslate(["hello world"], "zh-CN");
 ok(f[0] === "译:hello world", "free engine parses gtx shape");
+// pool: order preserved under concurrency (a lane bug would shuffle outputs)
+const many = await freeTranslate(["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"], "zh-CN");
+ok(many.every((x, i) => x === `译:t${i + 1}`), "pooled outputs keep input order");
 // ---- chain: google 429 → mymemory skipped (no src) → byok ----
 globalThis.__FREE_FAIL_FIRST = true;
 calls.length = 0;
