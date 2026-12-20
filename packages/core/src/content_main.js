@@ -208,9 +208,9 @@ if (typeof document !== "undefined" && document.body) {
   document.addEventListener("DOMContentLoaded", boot, { once: true });
 }
 // @ts-ignore
-globalThis.chrome?.runtime?.onMessage?.addListener?.(msgToggle);
-// @ts-ignore
-globalThis.browser?.runtime?.onMessage?.addListener?.(msgToggle);
+// Register ONCE via ext (browser ?? chrome): Firefox and Safari expose BOTH
+// globals, so double-registering made one popup/shortcut message fire twice.
+ext?.runtime?.onMessage?.addListener?.(msgToggle);
 /** @param {{ type?: string, scope?: string }} msg */
 function msgToggle(msg) {
   if (msg?.type === "xlt:compose") {
